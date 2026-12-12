@@ -1,25 +1,13 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useEffect } from 'react';
 
+// The Maison design uses one light theme everywhere.
 const ThemeContext = createContext();
 export const useTheme = () => useContext(ThemeContext);
 
-const THEMES = ['noir', 'ivory'];
-
 export const ThemeProvider = ({ children }) => {
-  const [theme, setTheme] = useState(() => {
-    try {
-      const saved = localStorage.getItem('aizen-theme');
-      return THEMES.includes(saved) ? saved : 'noir';
-    } catch { return 'noir'; }
-  });
-
   useEffect(() => {
-    try { localStorage.setItem('aizen-theme', theme); } catch {}
-    document.body.className = `theme-${theme}`;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'noir' ? '#0b0a09' : '#f6f2eb');
-  }, [theme]);
-
-  const toggleTheme = (next) => setTheme(next || (theme === 'noir' ? 'ivory' : 'noir'));
-
-  return <ThemeContext.Provider value={{ theme, toggleTheme }}>{children}</ThemeContext.Provider>;
+    document.body.className = 'theme-maison';
+    try { localStorage.removeItem('aizen-theme'); } catch {}
+  }, []);
+  return <ThemeContext.Provider value={{ theme: 'maison', toggleTheme: () => {} }}>{children}</ThemeContext.Provider>;
 };

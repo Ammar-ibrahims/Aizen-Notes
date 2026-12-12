@@ -35,12 +35,12 @@ export default function AdminLogin() {
         <img src="/hero-bottle.jpg" alt="" />
         <div className="login-art-veil" />
         <div className="login-art-text">
-          <span className="script" style={{ fontSize: 64, color: '#e3cb9b' }}>Aizen Notes</span>
+          <span className="wordmark" style={{ fontSize: 44, color: '#ffffff', display: 'block', marginBottom: 12 }}>AIZÉN NOTES</span>
           <p style={{ color: 'rgba(243,238,230,0.75)' }}>Store operations</p>
         </div>
       </div>
       <motion.div className="login-panel" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}>
-        <Link to="/"><img src="/logo.png" alt="Aizen Notes" className="logo-img" style={{ height: 18 }} /></Link>
+        <Link to="/" className="wordmark" style={{ fontSize: 20 }}>AIZÉN NOTES</Link>
         <div style={{ marginTop: 'auto', marginBottom: 'auto', width: '100%' }}>
           <span className="eyebrow">Admin</span>
           <h1 className="h2" style={{ margin: '16px 0 36px' }}>Welcome <span className="italic">back.</span></h1>
