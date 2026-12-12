@@ -135,7 +135,7 @@ export default function ProductDetail() {
                 <span>{qty}</span>
                 <button onClick={() => setQty(q => q + 1)} aria-label="Increase">+</button>
               </div>
-              <button className={`btn ${added ? 'btn-gold' : 'btn-primary'}`} style={{ flex: 1 }} onClick={handleAdd} disabled={soldOut || added}>
+              <button className={`btn pd-add ${added ? 'btn-gold' : 'btn-primary'}`} onClick={handleAdd} disabled={soldOut || added}>
                 {soldOut ? 'Sold out' : added ? 'Added to cart ✓' : <>Add to cart — {formatPKR(price * qty)} PKR</>}
               </button>
             </div>
@@ -189,6 +189,7 @@ export default function ProductDetail() {
         .pd-main img { width: 100%; height: 100%; object-fit: cover; }
         .pd-buy { display: flex; gap: 12px; margin-top: 36px; }
         .pd-buy .qty { height: 54px; }
+        .pd-add { flex: 1 1 auto; min-height: 54px; }
         .acc { border-top: 1px solid var(--line); }
         .acc:last-child { border-bottom: 1px solid var(--line); }
         .acc-head { width: 100%; display: flex; justify-content: space-between; align-items: center; padding: 20px 0; font-size: 12px; font-weight: 600; letter-spacing: 0.2em; text-transform: uppercase; }
@@ -201,6 +202,7 @@ export default function ProductDetail() {
           .pd-thumb { width: 64px; flex-shrink: 0; }
           .pd-buy { flex-direction: column; }
           .pd-buy .qty { width: fit-content; }
+          .pd-add { flex: none; width: 100%; height: 56px; white-space: normal; text-align: center; line-height: 1.3; }
         }
       `}</style>
     </div>

@@ -142,6 +142,9 @@ body::after {
   position: relative; overflow: hidden; isolation: isolate;
   transition: color 0.45s var(--ease), border-color 0.45s var(--ease), transform 0.3s var(--ease), opacity 0.3s;
   white-space: nowrap;
+  flex-shrink: 0;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 .btn::before {
   content: ''; position: absolute; inset: 0; z-index: -1;
