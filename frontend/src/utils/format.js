@@ -3,7 +3,7 @@ export const formatPKR = (value) => {
   return n.toLocaleString('en-PK', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
 };
 
-export const FALLBACK_IMG = 'https://images.unsplash.com/photo-1541643600914-78b084683702?w=800&q=80';
+export const FALLBACK_IMG = '/hero-bottle.jpg';
 
 // Lowest price across variants (or the base price)
 export const fromPrice = (product) => {
