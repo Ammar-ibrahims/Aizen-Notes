@@ -1,243 +1,99 @@
-import React, { useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import React, { useEffect, useRef, useState } from 'react';
+import { Link, NavLink, useLocation } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
 import { useCart } from '../context/CartContext';
 import { useTheme } from '../context/ThemeContext';
+import { BagIcon, MenuIcon, CloseIcon, SunIcon, MoonIcon, UserIcon, InstagramIcon } from './Icons';
+import { STORE } from '../utils/format';
+
+const LINKS = [
+  { to: '/', label: 'Home' },
+  { to: '/shop', label: 'Shop' },
+  { to: '/cart', label: 'Cart' },
+];
 
 export default function Navbar() {
   const { totalItems } = useCart();
   const { theme, toggleTheme } = useTheme();
-  const [hoveredLink, setHoveredLink] = useState(null);
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [isThemeOpen, setIsThemeOpen] = useState(false);
   const location = useLocation();
+  const [scrolled, setScrolled] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  const [open, setOpen] = useState(false);
+  const lastY = useRef(0);
 
-  const isActive = (path) => location.pathname === path;
+  useEffect(() => {
+    const onScroll = () => {
+      const y = window.scrollY;
+      setScrolled(y > 20);
+      setHidden(y > 300 && y > lastY.current);
+      lastY.current = y;
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  useEffect(() => { setOpen(false); }, [location.pathname]);
+  useEffect(() => {
+    document.body.style.overflow = open ? 'hidden' : '';
+    if (window.__lenis) open ? window.__lenis.stop() : window.__lenis.start();
+  }, [open]);
 
   return (
-    <nav style={styles.nav} className="glass">
-      <div style={styles.container} className="nav-container">
-        <Link to="/" style={styles.logo}>
-          <img src="/logo.png" alt="Aizen Notes" style={styles.logoImg} />
-        </Link>
-        
-        <button 
-          className="hamburger" 
-          onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-        >
-          {isMobileMenuOpen ? '✕' : '☰'}
-        </button>
+    <>
+      <header className={`nav ${scrolled || open ? 'scrolled' : ''} ${hidden && !open ? 'hidden' : ''}`}>
+        <div className="container nav-inner">
+          <nav className="nav-links desktop" aria-label="Main">
+            {LINKS.map(l => (
+              <NavLink key={l.to} to={l.to} end className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>{l.label}</NavLink>
+            ))}
+          </nav>
+          <button className="icon-btn burger" onClick={() => setOpen(o => !o)} aria-label={open ? 'Close menu' : 'Open menu'}>
+            {open ? <CloseIcon /> : <MenuIcon />}
+          </button>
 
-        <div style={styles.links} className={`nav-links ${isMobileMenuOpen ? 'open' : ''}`}>
-          <Link 
-            to="/" 
-            style={{
-              ...styles.link,
-              color: isActive('/') || hoveredLink === 'home' ? 'var(--color-primary)' : 'var(--color-text)',
-              textShadow: isActive('/') || hoveredLink === 'home' ? '0 0 15px rgba(255,215,0,0.8)' : 'none',
-              transform: hoveredLink === 'home' ? 'translateY(-2px)' : 'translateY(0)',
-            }}
-            onMouseEnter={() => setHoveredLink('home')}
-            onMouseLeave={() => setHoveredLink(null)}
-            onClick={() => setIsMobileMenuOpen(false)}
-          >
-            Home
-            {isActive('/') && <span style={styles.activeDot} className="active-glow"></span>}
-          </Link>
-          
-          <Link 
-            to="/shop" 
-            style={{
-              ...styles.link,
-              color: isActive('/shop') || hoveredLink === 'shop' ? 'var(--color-primary)' : 'var(--color-text)',
-              textShadow: isActive('/shop') || hoveredLink === 'shop' ? '0 0 15px rgba(255,215,0,0.8)' : 'none',
-              transform: hoveredLink === 'shop' ? 'translateY(-2px)' : 'translateY(0)',
-            }}
-            onMouseEnter={() => setHoveredLink('shop')}
-            onMouseLeave={() => setHoveredLink(null)}
-            onClick={() => setIsMobileMenuOpen(false)}
-          >
-            Shop
-            {isActive('/shop') && <span style={styles.activeDot} className="active-glow"></span>}
+          <Link to="/" className="nav-logo" aria-label="Aizen Notes home">
+            <img src="/logo.png" alt="Aizen Notes" />
           </Link>
 
-          <Link 
-            to="/cart" 
-            style={{
-              ...styles.link,
-              color: isActive('/cart') || hoveredLink === 'cart' ? 'var(--color-primary)' : 'var(--color-text)',
-              textShadow: isActive('/cart') || hoveredLink === 'cart' ? '0 0 15px rgba(255,215,0,0.8)' : 'none',
-              transform: hoveredLink === 'cart' ? 'translateY(-2px)' : 'translateY(0)',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '6px'
-            }}
-            onMouseEnter={() => setHoveredLink('cart')}
-            onMouseLeave={() => setHoveredLink(null)}
-            onClick={() => setIsMobileMenuOpen(false)}
-          >
-            <span>Cart</span>
-            {totalItems > 0 && <span style={{...styles.badge, animation: 'pulse 2s infinite'}}>
-              {totalItems}
-            </span>}
-            {isActive('/cart') && <span style={styles.activeDot} className="active-glow"></span>}
-          </Link>
-          
-          <Link 
-            to="/admin" 
-            style={{
-              ...styles.link,
-              color: isActive('/admin') || hoveredLink === 'admin' ? 'var(--color-primary)' : 'var(--color-text-muted)',
-              textShadow: isActive('/admin') || hoveredLink === 'admin' ? '0 0 15px rgba(255,215,0,0.8)' : 'none',
-              transform: hoveredLink === 'admin' ? 'translateY(-2px)' : 'translateY(0)',
-              opacity: 0.8
-            }}
-            onMouseEnter={() => setHoveredLink('admin')}
-            onMouseLeave={() => setHoveredLink(null)}
-            onClick={() => setIsMobileMenuOpen(false)}
-          >
-            Admin
-            {isActive('/admin') && <span style={styles.activeDot} className="active-glow"></span>}
-          </Link>
-
-          {/* Theme Selector */}
-          <div style={{ position: 'relative' }}>
-            <button 
-              className="btn-3d" 
-              style={styles.themeBtn}
-              onClick={() => setIsThemeOpen(!isThemeOpen)}
-            >
-              <span style={{ fontSize: 18 }}>{theme === 'gold' ? '✨' : theme === 'silver' ? '❄️' : '💎'}</span>
+          <div className="nav-actions">
+            <button className="icon-btn nav-theme-desktop" onClick={() => toggleTheme()} aria-label="Switch theme" title={theme === 'noir' ? 'Light mode' : 'Dark mode'}>
+              {theme === 'noir' ? <SunIcon /> : <MoonIcon />}
             </button>
-            
-            {isThemeOpen && (
-              <div style={styles.themeDropdown} className="glass">
-                <button style={styles.themeOption} onClick={() => { toggleTheme('gold'); setIsThemeOpen(false); }}>
-                  <span style={{ color: '#ffd700' }}>●</span> Gold & Onyx {theme === 'gold' && '✓'}
-                </button>
-                <button style={styles.themeOption} onClick={() => { toggleTheme('silver'); setIsThemeOpen(false); }}>
-                  <span style={{ color: '#8a8a8a' }}>●</span> Silver & Frost {theme === 'silver' && '✓'}
-                </button>
-                <button style={styles.themeOption} onClick={() => { toggleTheme('sapphire'); setIsThemeOpen(false); }}>
-                  <span style={{ color: '#00b4d8' }}>●</span> Midnight Sapphire {theme === 'sapphire' && '✓'}
-                </button>
-              </div>
-            )}
+            <Link to="/admin" className="icon-btn nav-admin-desktop" aria-label="Admin" title="Admin">
+              <UserIcon />
+            </Link>
+            <Link to="/cart" className="icon-btn" aria-label={`Cart, ${totalItems} items`}>
+              <BagIcon />
+              {totalItems > 0 && <span className="badge">{totalItems}</span>}
+            </Link>
           </div>
         </div>
-      </div>
-      <style>{`
-        .active-glow {
-          position: absolute;
-          bottom: -10px;
-          left: 50%;
-          transform: translateX(-50%);
-          width: 6px;
-          height: 6px;
-          background: var(--color-primary);
-          border-radius: 50%;
-          box-shadow: 0 0 10px 2px rgba(255,215,0,0.8);
-          animation: fade-in-up 0.3s ease-out forwards;
-        }
-        @keyframes fade-in-up {
-          from { opacity: 0; transform: translate(-50%, 4px); }
-          to { opacity: 1; transform: translate(-50%, 0); }
-        }
-        @keyframes pulse {
-          0%, 100% { transform: scale(1); box-shadow: 0 0 10px rgba(255,215,0,0.4); }
-          50% { transform: scale(1.15); box-shadow: 0 0 20px rgba(255,215,0,0.8); }
-        }
-      `}</style>
-    </nav>
+      </header>
+
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            className="mobile-menu"
+            initial={{ clipPath: 'inset(0 0 100% 0)' }}
+            animate={{ clipPath: 'inset(0 0 0% 0)' }}
+            exit={{ clipPath: 'inset(0 0 100% 0)' }}
+            transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <div>
+              {[...LINKS, { to: '/admin', label: 'Admin' }].map((l, i) => (
+                <motion.div key={l.to} initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25 + i * 0.07, duration: 0.7, ease: [0.22, 1, 0.36, 1] }}>
+                  <Link to={l.to} className="m-link"><span>0{i + 1}</span>{l.label}</Link>
+                </motion.div>
+              ))}
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16 }}>
+              <a href={STORE.instagram} target="_blank" rel="noreferrer" className="link-underline"><InstagramIcon width={16} height={16} /> {STORE.instagramHandle}</a>
+              <button className="btn-ghost-sm" onClick={() => toggleTheme()}>{theme === 'noir' ? <SunIcon width={14} height={14} /> : <MoonIcon width={14} height={14} />} {theme === 'noir' ? 'Light' : 'Dark'}</button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </>
   );
 }
-
-const styles = {
-  nav: {
-    padding: '0',
-    position: 'sticky',
-    top: 0,
-    zIndex: 100,
-    width: '100%',
-    transition: 'var(--transition)',
-  },
-  container: {
-    padding: '20px 24px',
-    maxWidth: 1200,
-    margin: '0 auto',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  logo: {
-    display: 'flex',
-    alignItems: 'center',
-    transition: 'var(--transition)',
-  },
-  logoImg: {
-    height: 32,
-    width: 'auto',
-    objectFit: 'contain',
-    filter: 'drop-shadow(0 4px 10px rgba(255,215,0,0.3))',
-    transition: 'var(--transition)',
-  },
-  links: {},
-  link: {
-    fontFamily: "var(--font-sans)",
-    fontSize: 14,
-    fontWeight: 700,
-    letterSpacing: '0.15em',
-    textTransform: 'uppercase',
-    transition: 'var(--transition)',
-    position: 'relative',
-    paddingBottom: 4,
-  },
-  badge: {
-    background: 'linear-gradient(135deg, #ffd700, #b8860b)',
-    color: '#050505',
-    borderRadius: '50%',
-    width: 22,
-    height: 22,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    fontSize: 11,
-    fontWeight: 900,
-    border: '2px solid rgba(0,0,0,0.5)',
-    transition: 'var(--transition)',
-  },
-  themeBtn: {
-    width: 44,
-    height: 44,
-    padding: 0,
-    borderRadius: '50%',
-  },
-  themeDropdown: {
-    position: 'absolute',
-    top: 'calc(100% + 15px)',
-    right: 0,
-    width: 220,
-    borderRadius: '16px',
-    padding: '12px',
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '8px',
-    zIndex: 1000,
-    border: '1px solid var(--color-border)',
-  },
-  themeOption: {
-    background: 'transparent',
-    color: 'var(--color-text)',
-    padding: '12px 16px',
-    borderRadius: '8px',
-    fontSize: 13,
-    fontWeight: 600,
-    textAlign: 'left',
-    display: 'flex',
-    alignItems: 'center',
-    gap: '12px',
-    transition: 'var(--transition)',
-    ':hover': {
-      background: 'rgba(255,255,255,0.05)',
-    }
-  }
-};

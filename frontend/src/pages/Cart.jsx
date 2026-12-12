@@ -1,218 +1,91 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { motion, AnimatePresence } from 'framer-motion';
 import { useCart } from '../context/CartContext';
+import { optimizeImage } from '../utils/cloudinary';
+import { formatPKR, FALLBACK_IMG } from '../utils/format';
+import { ArrowIcon, CloseIcon } from '../components/Icons';
 
 export default function Cart() {
-  const { cart, removeFromCart, updateQuantity, totalPrice } = useCart();
+  const { cart, removeFromCart, updateQuantity, totalPrice, totalItems } = useCart();
 
   if (cart.length === 0) {
     return (
-      <div style={styles.empty}>
-        <h2 style={styles.emptyTitle}>Your cart is empty</h2>
-        <p style={styles.emptyText}>Discover our luxury fragrances and add some to your cart.</p>
-        <Link to="/shop" style={styles.btn}>Browse Collection</Link>
+      <div className="page container">
+        <div className="empty-state">
+          <span className="eyebrow center">Your cart</span>
+          <h1 className="h1">Your cart is <span className="italic gold">empty</span></h1>
+          <p className="muted">Discover our luxury fragrances and find your signature.</p>
+          <Link to="/shop" className="btn btn-primary" style={{ marginTop: 12 }}>Browse the collection <ArrowIcon /></Link>
+        </div>
       </div>
     );
   }
 
   return (
-    <div style={styles.page}>
+    <div className="page">
       <div className="container">
-        <h1 style={styles.title}>Your Cart</h1>
-        <div className="cart-layout">
-          <div style={styles.items}>
-            {cart.map(item => (
-              <div key={item.cartKey} className="cart-item">
-                <img
-                  src={item.image_url || 'https://images.unsplash.com/photo-1541643600914-78b084683702?w=120'}
-                  alt={item.name}
-                  className="cart-item-img"
-                  style={styles.img}
-                />
-                <div className="cart-item-info" style={styles.itemInfo}>
-                  <h3 style={styles.itemName}>{item.name}</h3>
-                  <p style={styles.itemCategory}>
-                    {item.category}
-                    {item.variant_ml && <span style={styles.variantBadge}>{item.variant_ml}ml</span>}
-                  </p>
-                  <p style={styles.itemPrice}>{parseFloat(item.price).toFixed(2)} PKR</p>
-                </div>
-                <div className="cart-item-controls">
-                  <div style={styles.qty}>
-                    <button style={styles.qtyBtn} onClick={() => updateQuantity(item.cartKey, item.quantity - 1)}>-</button>
-                    <span style={styles.qtyNum}>{item.quantity}</span>
-                    <button style={styles.qtyBtn} onClick={() => updateQuantity(item.cartKey, item.quantity + 1)}>+</button>
+        <span className="eyebrow">Your cart</span>
+        <h1 className="h1" style={{ margin: '18px 0 56px' }}>Shopping bag <span className="muted" style={{ fontSize: '0.45em' }}>({totalItems})</span></h1>
+
+        <div className="cart-grid">
+          <div>
+            <AnimatePresence initial={false}>
+              {cart.map(item => (
+                <motion.div key={item.cartKey} className="cart-row" layout exit={{ opacity: 0, height: 0, paddingTop: 0, paddingBottom: 0 }} transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}>
+                  <Link to={`/product/${item.id}`} className="cart-img">
+                    <img src={optimizeImage(item.image_url, 300) || FALLBACK_IMG} alt={item.name} onError={(e) => { e.currentTarget.src = FALLBACK_IMG; }} />
+                  </Link>
+                  <div className="cart-info">
+                    <div>
+                      <Link to={`/product/${item.id}`}><h3 className="h3">{item.name}</h3></Link>
+                      <p className="small muted" style={{ marginTop: 4 }}>
+                        {[item.category, item.variant_ml ? `${item.variant_ml} ml` : null].filter(Boolean).join(' · ')}
+                      </p>
+                      <p className="price small" style={{ marginTop: 8 }}>{formatPKR(item.price)} PKR</p>
+                    </div>
+                    <div className="cart-controls">
+                      <div className="qty">
+                        <button onClick={() => updateQuantity(item.cartKey, item.quantity - 1)} aria-label="Decrease">−</button>
+                        <span>{item.quantity}</span>
+                        <button onClick={() => updateQuantity(item.cartKey, item.quantity + 1)} aria-label="Increase">+</button>
+                      </div>
+                      <span className="price">{formatPKR(item.price * item.quantity)}<small>PKR</small></span>
+                      <button className="icon-btn" onClick={() => removeFromCart(item.cartKey)} aria-label={`Remove ${item.name}`}><CloseIcon width={16} height={16} /></button>
+                    </div>
                   </div>
-                  <div style={styles.itemTotal}>
-                    {(parseFloat(item.price) * item.quantity).toFixed(2)} PKR
-                  </div>
-                  <button style={styles.remove} onClick={() => removeFromCart(item.cartKey)}>✕</button>
-                </div>
-              </div>
-            ))}
+                </motion.div>
+              ))}
+            </AnimatePresence>
+            <Link to="/shop" className="link-underline" style={{ marginTop: 32 }}>Continue shopping</Link>
           </div>
 
-          <div style={styles.summary}>
-            <h2 style={styles.sumTitle}>Order Summary</h2>
-            <div style={styles.sumRow}>
-              <span>Subtotal</span>
-              <span>{totalPrice.toFixed(2)} PKR</span>
-            </div>
-            <div style={styles.sumRow}>
-              <span>Shipping</span>
-              <span style={{ color: '#3a7a3a' }}>Free</span>
-            </div>
-            <div style={styles.divider} />
-            <div style={{ ...styles.sumRow, fontWeight: 700, fontSize: 18 }}>
-              <span>Total</span>
-              <span>{totalPrice.toFixed(2)} PKR</span>
-            </div>
-            <Link to="/checkout" style={styles.checkoutBtn}>Proceed to Checkout</Link>
-          </div>
+          <aside className="card summary">
+            <h2 className="h3" style={{ marginBottom: 24 }}>Order summary</h2>
+            <div className="sum-row"><span className="muted">Subtotal</span><span>{formatPKR(totalPrice)} PKR</span></div>
+            <div className="sum-row"><span className="muted">Shipping</span><span className="gold">Free</span></div>
+            <div className="divider" style={{ margin: '18px 0' }} />
+            <div className="sum-row" style={{ fontSize: 18 }}><span>Total</span><span className="price">{formatPKR(totalPrice)} PKR</span></div>
+            <Link to="/checkout" className="btn btn-primary btn-block" style={{ marginTop: 28 }}>Proceed to checkout <ArrowIcon /></Link>
+          </aside>
         </div>
       </div>
+      <style>{`
+        .cart-grid { display: grid; grid-template-columns: 1fr 400px; gap: 60px; align-items: start; }
+        .cart-row { display: grid; grid-template-columns: 120px 1fr; gap: 28px; padding: 28px 0; border-top: 1px solid var(--line); overflow: hidden; }
+        .cart-row:last-of-type { border-bottom: 1px solid var(--line); }
+        .cart-img { aspect-ratio: 4/5; overflow: hidden; border-radius: var(--radius); background: var(--surface); }
+        .cart-img img { width: 100%; height: 100%; object-fit: cover; }
+        .cart-info { display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+        .cart-controls { display: flex; align-items: center; gap: 24px; }
+        .summary { position: sticky; top: calc(var(--nav-h) + 24px); }
+        .sum-row { display: flex; justify-content: space-between; padding: 8px 0; }
+        @media (max-width: 900px) {
+          .cart-grid { grid-template-columns: 1fr; }
+          .cart-row { grid-template-columns: 92px 1fr; gap: 18px; }
+          .cart-controls { gap: 14px; width: 100%; justify-content: space-between; }
+        }
+      `}</style>
     </div>
   );
 }
-
-const styles = {
-  page: { padding: '60px 0 80px' },
-  title: {
-    fontFamily: "var(--font-serif)",
-    fontSize: 36,
-    color: 'var(--color-text)',
-    marginBottom: 40,
-  },
-  layout: {
-    display: 'grid',
-    gridTemplateColumns: '1fr 320px',
-    gap: 40,
-    alignItems: 'start',
-  },
-  items: { display: 'flex', flexDirection: 'column', gap: 16 },
-  item: {
-    background: '#fff',
-    borderRadius: 12,
-    padding: '16px 20px',
-    display: 'flex',
-    alignItems: 'center',
-    gap: 20,
-    boxShadow: '0 2px 8px rgba(0,0,0,0.06)',
-  },
-  img: {
-    width: 80,
-    height: 80,
-    borderRadius: 8,
-    objectFit: 'cover',
-    flexShrink: 0,
-    background: '#f5f0e8',
-  },
-  itemInfo: { flex: 1 },
-  itemName: {
-    fontFamily: "var(--font-serif)",
-    fontSize: 16,
-    color: 'var(--color-text)',
-    marginBottom: 4,
-  },
-  itemCategory: { color: '#b8860b', fontSize: 12, marginBottom: 4, textTransform: 'uppercase', letterSpacing: '0.08em' },
-  itemPrice: { color: '#6b5c3e', fontSize: 14 },
-  qty: { display: 'flex', alignItems: 'center', gap: 10 },
-  qtyBtn: {
-    width: 28,
-    height: 28,
-    border: '1px solid #e8e0d0',
-    background: '#fff',
-    borderRadius: 4,
-    fontSize: 16,
-    cursor: 'pointer',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  qtyNum: { fontSize: 16, fontWeight: 600, minWidth: 24, textAlign: 'center' },
-  itemTotal: {
-    fontFamily: "'Playfair Display', serif",
-    fontSize: 18,
-    fontWeight: 700,
-    color: '#b8860b',
-    minWidth: 80,
-    textAlign: 'right',
-  },
-  remove: {
-    background: 'none',
-    border: 'none',
-    color: '#c0a878',
-    fontSize: 16,
-    cursor: 'pointer',
-    padding: 4,
-  },
-  summary: {
-    background: '#fff',
-    borderRadius: 12,
-    padding: '28px 24px',
-    boxShadow: '0 2px 12px rgba(0,0,0,0.08)',
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 16,
-  },
-  sumTitle: {
-    fontFamily: "'Playfair Display', serif",
-    fontSize: 20,
-    color: '#1a1208',
-    marginBottom: 4,
-  },
-  sumRow: {
-    display: 'flex',
-    justifyContent: 'space-between',
-    fontSize: 15,
-    color: '#2d2416',
-  },
-  divider: { borderTop: '1px solid #e8e0d0' },
-  checkoutBtn: {
-    display: 'block',
-    textAlign: 'center',
-    background: '#1a1208',
-    color: '#d4a72c',
-    padding: '14px',
-    borderRadius: 8,
-    fontWeight: 700,
-    fontSize: 14,
-    letterSpacing: '0.06em',
-    textTransform: 'uppercase',
-    marginTop: 8,
-  },
-  empty: {
-    textAlign: 'center',
-    padding: '100px 24px',
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    gap: 16,
-  },
-  emptyTitle: {
-    fontFamily: "var(--font-serif)",
-    fontSize: 32,
-    color: 'var(--color-text)',
-  },
-  emptyText: { color: '#6b5c3e', fontSize: 16 },
-  btn: {
-    marginTop: 8,
-    background: '#1a1208',
-    color: '#d4a72c',
-    padding: '12px 28px',
-    borderRadius: 8,
-    fontWeight: 700,
-    fontSize: 14,
-    letterSpacing: '0.06em',
-    textTransform: 'uppercase',
-  },
-  variantBadge: {
-    marginLeft: 8,
-    background: 'rgba(212,167,44,0.1)',
-    color: '#d4a72c',
-    padding: '2px 8px',
-    borderRadius: 4,
-    fontSize: 11,
-    fontWeight: 800,
-  },
-};

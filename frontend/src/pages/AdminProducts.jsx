@@ -1,471 +1,338 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { motion, AnimatePresence } from 'framer-motion';
 import api from '../api';
-import { useAuth } from '../context/AuthContext';
-import { Navigate, Link, useNavigate } from 'react-router-dom';
-import { useIdleTimeout } from '../hooks/useIdleTimeout';
 import { optimizeImage } from '../utils/cloudinary';
+import { formatPKR, FALLBACK_IMG } from '../utils/format';
+import { PlusIcon, SearchIcon, CloseIcon, UploadIcon } from '../components/Icons';
+
+// Product photos are uploaded straight from the browser to Cloudinary (free plan)
+const CLOUD_NAME = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME || 'diuoiyp4f';
+const UPLOAD_PRESET = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET || 'aizen notes product';
+
+const EMPTY = { name: '', description: '', price: '', category: '', image_url: '', images: [], stock: '', variants: [] };
 
 export default function AdminProducts() {
-  const { isAuthenticated, logout } = useAuth();
-  const navigate = useNavigate();
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [isOpen, setIsOpen] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
-  const [uploadingImage, setUploadingImage] = useState(false);
-  
-  const [formData, setFormData] = useState({
-    name: '',
-    description: '',
-    price: '',
-    category: '',
-    image_url: '',
-    images: [],
-    stock: '',
-    variants: []
-  });
+  const [uploading, setUploading] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [drag, setDrag] = useState(false);
+  const [formData, setFormData] = useState(EMPTY);
+  const fileRef = useRef(null);
+  const [params, setParams] = useSearchParams();
+
+  useEffect(() => { fetchProducts(); }, []);
+
+  // Support links like /admin/products?new=1 or ?edit=5 (from the dashboard)
+  useEffect(() => {
+    if (loading) return;
+    if (params.get('new')) { openModal(); setParams({}, { replace: true }); }
+    const editId = params.get('edit');
+    if (editId) {
+      const p = products.find(x => String(x.id) === editId);
+      if (p) openModal(p);
+      setParams({}, { replace: true });
+    }
+  }, [loading]); // eslint-disable-line
 
   useEffect(() => {
-    fetchProducts();
-  }, []);
-
-
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(''), 2800);
+    return () => clearTimeout(t);
+  }, [notice]);
 
   const fetchProducts = async () => {
     try {
       const res = await api.get('/api/products');
       setProducts(res.data);
-    } catch (err) {
+    } catch {
       setError('Failed to load products');
     } finally {
       setLoading(false);
     }
   };
 
-  const handleDelete = async (id) => {
-    if (!window.confirm('Are you sure you want to delete this product?')) return;
+  const categories = useMemo(() => [...new Set(products.map(p => (p.category || '').trim()).filter(Boolean))], [products]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return q ? products.filter(p => `${p.name} ${p.category}`.toLowerCase().includes(q)) : products;
+  }, [products, query]);
+
+  const handleDelete = async (product) => {
+    if (!window.confirm(`Delete "${product.name}"? It will be removed from the store (past orders are kept).`)) return;
     try {
-      const token = localStorage.getItem('adminToken');
-      console.log('Token present:', !!token, '| Token value:', token);
-      const response = await api.delete(`/api/products/${id}`);
-      console.log('Delete response:', response.data);
-      setProducts(products.filter(p => p.id !== id));
-      alert('Product deleted successfully!');
+      await api.delete(`/api/products/${product.id}`);
+      setProducts(prev => prev.filter(p => p.id !== product.id));
+      setNotice('Product deleted');
     } catch (err) {
-      const errorMsg = err.response?.data?.error || err.message || 'Unknown error';
-      const statusCode = err.response?.status || 'No Status';
-      console.error('Delete error:', err.response);
-      alert(`Failed to delete product.\nStatus: ${statusCode}\nError: ${errorMsg}`);
+      alert(`Failed to delete product: ${err.response?.data?.error || err.message}`);
     }
   };
 
   const openModal = (product = null) => {
+    setFormError('');
     if (product) {
       setEditingProduct(product);
       setFormData({
         name: product.name || '',
         description: product.description || '',
-        price: product.price || '',
+        price: product.price ?? '',
         category: product.category || '',
         image_url: product.image_url || '',
-        images: product.images || [],
-        stock: product.stock || '',
-        variants: product.variants || []
+        images: product.images?.length ? product.images : (product.image_url ? [product.image_url] : []),
+        stock: product.stock ?? '',
+        variants: Array.isArray(product.variants) ? product.variants : [],
       });
     } else {
       setEditingProduct(null);
-      setFormData({ name: '', description: '', price: '', category: '', image_url: '', images: [], stock: '', variants: [] });
+      setFormData(EMPTY);
     }
-    setIsModalOpen(true);
+    setIsOpen(true);
   };
 
   const closeModal = () => {
-    setIsModalOpen(false);
+    if (uploading) return;
+    setIsOpen(false);
     setEditingProduct(null);
   };
 
-  const handleImageUpload = async (e) => {
-    const files = Array.from(e.target.files);
+  const uploadFiles = async (fileList) => {
+    const files = Array.from(fileList || []).filter(f => f.type.startsWith('image/') || f.name.toLowerCase().endsWith('.heic'));
     if (files.length === 0) return;
-
-    setUploadingImage(true);
-    const CLOUD_NAME = "diuoiyp4f";
-    
+    setUploading(files.length);
     try {
       const uploadedUrls = [];
       for (const file of files) {
         const data = new FormData();
-        data.append("file", file);
-        data.append("upload_preset", "aizen notes product");
-        data.append("cloud_name", CLOUD_NAME);
-
-        const res = await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`, {
-          method: "POST",
-          body: data,
-        });
+        data.append('file', file);
+        data.append('upload_preset', UPLOAD_PRESET);
+        const res = await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`, { method: 'POST', body: data });
         const cloudData = await res.json();
-        
-        if (!res.ok) throw new Error(cloudData.error?.message || "Cloudinary upload failed");
+        if (!res.ok) throw new Error(cloudData.error?.message || 'Cloudinary upload failed');
         uploadedUrls.push(cloudData.secure_url);
+        setUploading(n => n - 1);
       }
-      
       setFormData(prev => {
-        const newImages = [...prev.images, ...uploadedUrls];
-        return { 
-          ...prev, 
-          images: newImages, 
-          image_url: newImages[0] // Set first as main
-        };
+        const images = [...prev.images, ...uploadedUrls];
+        return { ...prev, images, image_url: images[0] };
       });
     } catch (err) {
-      alert(`Error uploading image: ${err.message}`);
+      setFormError(`Image upload failed: ${err.message}`);
     } finally {
-      setUploadingImage(false);
+      setUploading(0);
+      if (fileRef.current) fileRef.current.value = '';
     }
   };
 
-  const removeImage = (index) => {
-    setFormData(prev => {
-      const newImages = prev.images.filter((_, i) => i !== index);
-      return { 
-        ...prev, 
-        images: newImages, 
-        image_url: newImages[0] || '' 
-      };
-    });
-  };
+  const removeImage = (index) => setFormData(prev => {
+    const images = prev.images.filter((_, i) => i !== index);
+    return { ...prev, images, image_url: images[0] || '' };
+  });
 
-  const handleImageError = (e) => {
-    const target = e.target;
-    const originalSrc = target.getAttribute('data-original-src');
-    
-    // Prevent infinite loops if the placeholder itself fails
-    if (target.src.includes('placehold.co')) return;
+  const makeMain = (index) => setFormData(prev => {
+    const images = [prev.images[index], ...prev.images.filter((_, i) => i !== index)];
+    return { ...prev, images, image_url: images[0] };
+  });
 
-    // Show loading placeholder
-    target.src = 'https://placehold.co/400x400/1a1a1a/gold?text=Retrying...';
-    
-    // Retry with a cache buster after 2 seconds
-    setTimeout(() => {
-      if (originalSrc) {
-        const separator = originalSrc.includes('?') ? '&' : '?';
-        target.src = `${originalSrc}${separator}retry=${Date.now()}`;
-      }
-    }, 2000);
-  };
+  const addVariant = () => setFormData(prev => ({ ...prev, variants: [...prev.variants, { ml: '', price: '' }] }));
+  const updateVariant = (index, field, value) => setFormData(prev => {
+    const variants = [...prev.variants];
+    variants[index] = { ...variants[index], [field]: value };
+    return { ...prev, variants };
+  });
+  const removeVariant = (index) => setFormData(prev => ({ ...prev, variants: prev.variants.filter((_, i) => i !== index) }));
 
-  const addVariant = () => {
-    setFormData(prev => ({
-      ...prev,
-      variants: [...prev.variants, { ml: '', price: '' }]
-    }));
-  };
-
-  const updateVariant = (index, field, value) => {
-    setFormData(prev => {
-      const updated = [...prev.variants];
-      updated[index] = { ...updated[index], [field]: value };
-      return { ...prev, variants: updated };
-    });
-  };
-
-  const removeVariant = (index) => {
-    setFormData(prev => ({
-      ...prev,
-      variants: prev.variants.filter((_, i) => i !== index)
-    }));
-  };
-
-  const handleChange = (e) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
-  };
+  const handleChange = (e) => setFormData({ ...formData, [e.target.name]: e.target.value });
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (uploadingImage) {
-      alert('Please wait for images to finish uploading.');
-      return;
-    }
+    if (uploading) return setFormError('Please wait for images to finish uploading.');
+    setFormError('');
+    setSaving(true);
     try {
-      // Ensure images is always a valid array
       const payload = {
         ...formData,
         images: Array.isArray(formData.images) ? formData.images : [],
-        variants: Array.isArray(formData.variants) ? formData.variants : [],
+        image_url: formData.images?.[0] || formData.image_url || '',
+        variants: (Array.isArray(formData.variants) ? formData.variants : []).filter(v => v.ml !== '' && v.price !== ''),
       };
-
       if (editingProduct) {
         const res = await api.put(`/api/products/${editingProduct.id}`, payload);
-        setProducts(products.map(p => p.id === editingProduct.id ? res.data : p));
+        setProducts(prev => prev.map(p => p.id === editingProduct.id ? res.data : p));
       } else {
         const res = await api.post('/api/products', payload);
-        setProducts([res.data, ...products]);
+        setProducts(prev => [res.data, ...prev]);
       }
-      closeModal();
-      alert('Product saved successfully!');
+      setIsOpen(false);
+      setEditingProduct(null);
+      setNotice(editingProduct ? 'Product updated' : 'Product created');
     } catch (err) {
       const status = err.response?.status;
       const message = err.response?.data?.error || err.message || 'Unknown error';
-      console.error('Save product error:', err.response || err);
-
-      if (status === 401 || status === 400) {
-        alert(`Authentication failed (${status}): ${message}\n\nYour session may have expired. Please log out and log in again.`);
-      } else if (status === 500) {
-        alert(`Server error (500): ${message}\n\nCheck the backend logs for details.`);
-      } else {
-        alert(`Failed to save product.\nStatus: ${status || 'Network Error'}\nError: ${message}`);
-      }
+      setFormError(status === 401 ? 'Your session has expired. Please sign in again.' : `Failed to save product: ${message}`);
+    } finally {
+      setSaving(false);
     }
   };
 
-  if (!isAuthenticated) return <Navigate to="/admin/login" />;
-
   return (
-    <div style={styles.page}>
-      <div className="container">
-        <div style={styles.header}>
-          <div>
-            <Link to="/admin" style={styles.backLink}>← Back to Dashboard</Link>
-            <h1 style={styles.title}>Manage Products</h1>
-          </div>
-          <button className="btn-3d" onClick={() => openModal()} style={styles.addBtn}>
-            + Add New Product
-          </button>
+    <div>
+      <div className="admin-top">
+        <div>
+          <p className="muted small">{products.length} products in store</p>
+          <h1 className="admin-title" style={{ marginTop: 6 }}>Products</h1>
         </div>
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+          <label className="btn-ghost-sm" style={{ height: 42, cursor: 'text', minWidth: 220 }}>
+            <SearchIcon width={15} height={15} />
+            <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search products" style={{ background: 'none', border: 'none', outline: 'none', color: 'var(--text)', fontWeight: 400, width: '100%' }} />
+          </label>
+          <button className="btn btn-primary btn-sm" onClick={() => openModal()}><PlusIcon width={16} height={16} /> Add product</button>
+        </div>
+      </div>
 
-        {loading ? (
-          <p style={{textAlign: 'center', color: '#fff'}}>Loading inventory...</p>
-        ) : error ? (
-          <p style={{color: 'red'}}>{error}</p>
-        ) : (
-          <div className="glass" style={styles.tableCard}>
-            <table style={styles.table}>
-              <thead>
-                <tr>
-                  <th style={styles.th}>Name</th>
-                  <th style={styles.th}>Category</th>
-                  <th style={styles.th}>Price</th>
-                  <th style={styles.th}>Stock</th>
-                  <th style={styles.th}>Actions</th>
-                </tr>
-              </thead>
+      {loading ? (
+        <div className="page-loader" style={{ minHeight: 300 }}><div className="spinner" /></div>
+      ) : error ? (
+        <div className="alert alert-error">{error}</div>
+      ) : (
+        <div className="card" style={{ padding: '18px 8px' }}>
+          <div className="table-wrap">
+            <table className="table">
+              <thead><tr><th>Product</th><th>Category</th><th>Price</th><th>Sizes</th><th>Stock</th><th style={{ textAlign: 'right' }}>Actions</th></tr></thead>
               <tbody>
-                {products.map(product => (
-                  <tr key={product.id} style={styles.tr}>
-                    <td style={styles.td}>
-                      <div style={styles.productNameCell}>
-                        <img 
-                          src={optimizeImage(product.image_url)} 
-                          alt={product.name} 
-                          style={styles.thumbnail} 
-                          onError={(e) => { e.target.src = 'https://placehold.co/100x100/1a1a1a/gold?text=Error'; }}
-                        />
-                        <strong>{product.name}</strong>
+                {filtered.map(product => (
+                  <tr key={product.id}>
+                    <td>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+                        <img className="thumb" src={optimizeImage(product.image_url, 120) || FALLBACK_IMG} alt="" onError={(e) => { e.currentTarget.src = FALLBACK_IMG; }} />
+                        <strong style={{ fontWeight: 600 }}>{product.name}</strong>
                       </div>
                     </td>
-                    <td style={styles.td}>{product.category}</td>
-                    <td style={styles.td}>{Number(product.price).toFixed(2)} PKR</td>
-                    <td style={styles.td}>
-                       <span style={{ color: product.stock > 10 ? '#4caf50' : '#ff9800' }}>
-                         {product.stock}
-                       </span>
+                    <td className="muted">{product.category}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{formatPKR(product.price)} PKR</td>
+                    <td className="muted small">{product.variants?.length ? product.variants.map(v => `${v.ml}ml`).join(', ') : '—'}</td>
+                    <td>
+                      <span className={`status ${Number(product.stock) <= 0 ? 'status-cancelled' : Number(product.stock) <= 5 ? 'status-pending' : 'status-delivered'}`}>{product.stock}</span>
                     </td>
-                    <td style={styles.td}>
-                      <div style={styles.actionBtns}>
-                        <button onClick={() => openModal(product)} style={styles.editBtn}>Edit</button>
-                        <button onClick={() => handleDelete(product.id)} style={styles.deleteBtn}>Delete</button>
+                    <td>
+                      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                        <button className="btn-ghost-sm" onClick={() => openModal(product)}>Edit</button>
+                        <button className="btn-ghost-sm danger" onClick={() => handleDelete(product)}>Delete</button>
                       </div>
                     </td>
                   </tr>
                 ))}
+                {filtered.length === 0 && (
+                  <tr><td colSpan="6" className="muted" style={{ textAlign: 'center', padding: 48 }}>{query ? 'No products match your search.' : 'No products yet — add your first one.'}</td></tr>
+                )}
               </tbody>
             </table>
           </div>
-        )}
-      </div>
-
-      {isModalOpen && (
-        <div style={styles.modalOverlay}>
-          <div className="glass" style={styles.modalContent}>
-            <h2 style={{fontFamily: 'var(--font-serif)', color: '#fff', marginBottom: 24}}>
-              {editingProduct ? 'Edit Product' : 'Add New Product'}
-            </h2>
-            <form onSubmit={handleSubmit} style={styles.form}>
-              <div style={styles.grid2}>
-                <div style={styles.inputGroup}>
-                  <label style={styles.label}>Name</label>
-                  <input required name="name" value={formData.name} onChange={handleChange} style={styles.input} />
-                </div>
-                <div style={styles.inputGroup}>
-                  <label style={styles.label}>Category</label>
-                  <input required name="category" value={formData.category} onChange={handleChange} style={styles.input} />
-                </div>
-                <div style={styles.inputGroup}>
-                  <label style={styles.label}>Price (PKR)</label>
-                  <input required type="number" step="0.01" name="price" value={formData.price} onChange={handleChange} style={styles.input} />
-                </div>
-                <div style={styles.inputGroup}>
-                  <label style={styles.label}>Stock Quantity</label>
-                  <input required type="number" name="stock" value={formData.stock} onChange={handleChange} style={styles.input} />
-                </div>
-              </div>
-              
-              <div style={styles.inputGroup}>
-                <label style={styles.label}>Product Images (First will be main)</label>
-                <div style={{display: 'flex', gap: 16, alignItems: 'center', marginBottom: 12}}>
-                  <input type="file" multiple accept="image/*" onChange={handleImageUpload} style={{color: '#fff', fontSize: 14}} />
-                  {uploadingImage && <span style={{color: 'var(--color-primary)', fontSize: 13, fontWeight: 700, animation: 'pulse 1.5s infinite'}}>☁️ Uploading to Base...</span>}
-                </div>
-                
-                <div style={styles.imageGallery}>
-                   {formData.images.map((url, idx) => (
-                    <div key={idx} style={styles.imagePreview}>
-                      <img 
-                        src={optimizeImage(url)} 
-                        data-original-src={optimizeImage(url)}
-                        alt={`Preview ${idx}`} 
-                        style={styles.previewImg} 
-                        onError={handleImageError} 
-                      />
-                      <button type="button" onClick={() => removeImage(idx)} style={styles.removeImageBtn}>✕</button>
-                      {idx === 0 && <span style={styles.mainBadge}>Main</span>}
-                    </div>
-                  ))}
-                </div>
-              </div>
-              
-              <div style={styles.inputGroup}>
-                <label style={styles.label}>Description</label>
-                <textarea required name="description" value={formData.description} onChange={handleChange} style={{...styles.input, minHeight: 100}} />
-              </div>
-
-              {/* Size Variants Section */}
-              <div style={styles.inputGroup}>
-                <label style={styles.label}>Size Variants (optional)</label>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  {formData.variants.map((v, idx) => (
-                    <div key={idx} style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-                      <input
-                        type="number"
-                        placeholder="ML (e.g. 50)"
-                        value={v.ml}
-                        onChange={e => updateVariant(idx, 'ml', e.target.value)}
-                        style={{ ...styles.input, flex: 1 }}
-                      />
-                      <input
-                        type="number"
-                        placeholder="Price (PKR)"
-                        value={v.price}
-                        onChange={e => updateVariant(idx, 'price', e.target.value)}
-                        style={{ ...styles.input, flex: 1 }}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => removeVariant(idx)}
-                        style={{ background: 'rgba(255,50,50,0.2)', color: '#ff6b6b', border: '1px solid rgba(255,50,50,0.3)', borderRadius: 8, padding: '10px 14px', cursor: 'pointer', fontWeight: 800 }}
-                      >✕</button>
-                    </div>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={addVariant}
-                    style={{ background: 'rgba(255,215,0,0.1)', color: 'var(--color-primary)', border: '1px dashed rgba(255,215,0,0.4)', borderRadius: 8, padding: '10px 20px', cursor: 'pointer', fontWeight: 700, fontSize: 13 }}
-                  >+ Add Size Variant</button>
-                </div>
-              </div>
-
-              <div style={styles.modalActions}>
-                <button type="button" onClick={closeModal} style={styles.cancelBtn}>Cancel</button>
-                <button type="submit" className="btn-3d" style={styles.saveBtn} disabled={uploadingImage}>
-                  {editingProduct ? 'Update Inventory' : 'Create Product'}
-                </button>
-              </div>
-            </form>
-          </div>
         </div>
       )}
+
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div className="modal-overlay" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onMouseDown={(e) => { if (e.target === e.currentTarget) closeModal(); }}>
+            <motion.form className="drawer" onSubmit={handleSubmit} initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}>
+              <div className="drawer-head">
+                <h2 className="h3">{editingProduct ? 'Edit product' : 'New product'}</h2>
+                <button type="button" className="icon-btn" onClick={closeModal} aria-label="Close"><CloseIcon /></button>
+              </div>
+
+              <div className="drawer-body">
+                <div className="field">
+                  <span className="label">Photos <span className="muted" style={{ textTransform: 'none', letterSpacing: 0 }}>— the first photo is the main one</span></span>
+                  <div
+                    className={`dropzone ${drag ? 'drag' : ''}`}
+                    onClick={() => fileRef.current?.click()}
+                    onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
+                    onDragLeave={() => setDrag(false)}
+                    onDrop={(e) => { e.preventDefault(); setDrag(false); uploadFiles(e.dataTransfer.files); }}
+                  >
+                    <UploadIcon style={{ margin: '0 auto 8px' }} />
+                    {uploading ? <span className="gold">Uploading {uploading} photo{uploading > 1 ? 's' : ''}…</span> : <span>Drag photos here or <u>click to choose</u></span>}
+                    <input ref={fileRef} type="file" multiple accept="image/*,.heic" hidden onChange={(e) => uploadFiles(e.target.files)} />
+                  </div>
+                  {formData.images.length > 0 && (
+                    <div className="img-grid" style={{ marginTop: 12 }}>
+                      {formData.images.map((url, idx) => (
+                        <div key={url + idx} className="img-tile">
+                          <img src={optimizeImage(url, 300)} alt={`Photo ${idx + 1}`} />
+                          <button type="button" className="x" onClick={() => removeImage(idx)} aria-label="Remove photo">✕</button>
+                          {idx === 0 ? <span className="main-badge">Main</span> : <button type="button" className="mk-main" onClick={() => makeMain(idx)}>Make main</button>}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="field">
+                  <label className="label" htmlFor="pname">Name</label>
+                  <input id="pname" className="input" required name="name" value={formData.name} onChange={handleChange} placeholder="e.g. Pulse" />
+                </div>
+                <div className="form-grid">
+                  <div className="field">
+                    <label className="label" htmlFor="pcat">Category</label>
+                    <input id="pcat" className="input" required name="category" list="cat-list" value={formData.category} onChange={handleChange} placeholder="e.g. Woody" />
+                    <datalist id="cat-list">{categories.map(c => <option key={c} value={c} />)}</datalist>
+                  </div>
+                  <div className="field">
+                    <label className="label" htmlFor="pstock">Stock</label>
+                    <input id="pstock" className="input" required type="number" min="0" name="stock" value={formData.stock} onChange={handleChange} />
+                  </div>
+                </div>
+                <div className="field">
+                  <label className="label" htmlFor="pprice">Base price (PKR)</label>
+                  <input id="pprice" className="input" required type="number" min="0" step="0.01" name="price" value={formData.price} onChange={handleChange} />
+                  <span className="small muted">Used when there are no sizes below.</span>
+                </div>
+
+                <div className="field">
+                  <span className="label">Sizes (optional)</span>
+                  {formData.variants.map((v, idx) => (
+                    <div key={idx} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: 10 }}>
+                      <input className="input" type="number" min="0" placeholder="ml (e.g. 50)" value={v.ml} onChange={e => updateVariant(idx, 'ml', e.target.value)} aria-label="Size in ml" />
+                      <input className="input" type="number" min="0" step="0.01" placeholder="Price (PKR)" value={v.price} onChange={e => updateVariant(idx, 'price', e.target.value)} aria-label="Price" />
+                      <button type="button" className="btn-ghost-sm danger" style={{ height: 52 }} onClick={() => removeVariant(idx)} aria-label="Remove size">✕</button>
+                    </div>
+                  ))}
+                  <button type="button" className="dropzone" style={{ padding: 14 }} onClick={addVariant}>+ Add size</button>
+                </div>
+
+                <div className="field">
+                  <label className="label" htmlFor="pdesc">Description</label>
+                  <textarea id="pdesc" className="input" required name="description" value={formData.description} onChange={handleChange} style={{ minHeight: 140 }} placeholder="Notes, mood, when to wear it…" />
+                </div>
+
+                {formError && <div className="alert alert-error">{formError}</div>}
+              </div>
+
+              <div className="drawer-foot">
+                <button type="button" className="btn btn-outline btn-sm" onClick={closeModal}>Cancel</button>
+                <button type="submit" className="btn btn-primary btn-sm" disabled={!!uploading || saving}>
+                  {saving ? 'Saving…' : editingProduct ? 'Save changes' : 'Create product'}
+                </button>
+              </div>
+            </motion.form>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {notice && (
+          <motion.div className="toast" initial={{ opacity: 0, y: 20, x: '-50%' }} animate={{ opacity: 1, y: 0, x: '-50%' }} exit={{ opacity: 0, y: 20, x: '-50%' }}>✓ {notice}</motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
-
-const styles = {
-  page: { minHeight: '80vh', padding: '60px 0' },
-  header: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 40 },
-  backLink: { color: 'var(--color-primary)', fontSize: 14, textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: 16, display: 'inline-block' },
-  title: { fontFamily: 'var(--font-serif)', color: '#fff', fontSize: 36 },
-  addBtn: { padding: '12px 24px', fontSize: 13 },
-  tableCard: { padding: '24px', borderRadius: '16px', overflowX: 'auto' },
-  table: { width: '100%', borderCollapse: 'collapse', color: '#fff' },
-  th: { textAlign: 'left', padding: '16px', borderBottom: '1px solid rgba(255,215,0,0.2)', color: 'var(--color-primary)', textTransform: 'uppercase', fontSize: 12, letterSpacing: '0.1em' },
-  tr: { borderBottom: '1px solid rgba(255,255,255,0.05)', transition: 'background 0.2s' },
-  td: { padding: '16px', verticalAlign: 'middle' },
-  productNameCell: { display: 'flex', alignItems: 'center', gap: 16 },
-  thumbnail: { width: 48, height: 48, objectFit: 'cover', borderRadius: '8px' },
-  actionBtns: { display: 'flex', gap: 12 },
-  editBtn: { background: 'rgba(255,215,0,0.1)', color: 'var(--color-primary)', border: '1px solid rgba(255,215,0,0.3)', padding: '6px 16px', borderRadius: '4px', fontSize: 12, textTransform: 'uppercase', cursor: 'pointer' },
-  deleteBtn: { background: 'rgba(255,50,50,0.1)', color: '#ff6b6b', border: '1px solid rgba(255,50,50,0.3)', padding: '6px 16px', borderRadius: '4px', fontSize: 12, textTransform: 'uppercase', cursor: 'pointer' },
-  modalOverlay: { position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.8)', zIndex: 999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 },
-  modalContent: { width: '100%', maxWidth: 700, padding: 40, borderRadius: 16, maxHeight: '90vh', overflowY: 'auto' },
-  grid2: { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 24, marginBottom: 24 },
-  form: { display: 'flex', flexDirection: 'column', gap: 24 },
-  inputGroup: { display: 'flex', flexDirection: 'column', gap: 8 },
-  label: { color: 'var(--color-text-muted)', fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.1em' },
-  input: { background: 'rgba(0,0,0,0.5)', border: '1px solid rgba(255,215,0,0.2)', padding: 12, borderRadius: 8, color: '#fff', fontFamily: 'inherit' },
-  modalActions: { display: 'flex', justifyContent: 'flex-end', gap: 16, marginTop: 16 },
-  cancelBtn: { background: 'transparent', color: '#fff', border: '1px solid rgba(255,255,255,0.2)', padding: '12px 24px', borderRadius: 50, cursor: 'pointer' },
-  saveBtn: { padding: '12px 32px' },
-  imageGallery: {
-    display: 'flex',
-    flexWrap: 'wrap',
-    gap: '12px',
-    background: 'rgba(0,0,0,0.3)',
-    padding: '12px',
-    borderRadius: '8px',
-    minHeight: '60px',
-  },
-  imagePreview: {
-    position: 'relative',
-    width: '80px',
-    height: '80px',
-  },
-  previewImg: {
-    width: '100%',
-    height: '100%',
-    objectFit: 'cover',
-    borderRadius: '8px',
-    border: '1px solid var(--color-border)',
-  },
-  removeImageBtn: {
-    position: 'absolute',
-    top: '-8px',
-    right: '-8px',
-    background: '#ff4d4d',
-    color: '#fff',
-    border: 'none',
-    width: '20px',
-    height: '20px',
-    borderRadius: '50%',
-    fontSize: '10px',
-    cursor: 'pointer',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    boxShadow: '0 2px 4px rgba(0,0,0,0.3)',
-  },
-  mainBadge: {
-    position: 'absolute',
-    bottom: '0',
-    left: '0',
-    right: '0',
-    background: 'var(--color-primary)',
-    color: '#000',
-    fontSize: '9px',
-    fontWeight: 800,
-    textAlign: 'center',
-    textTransform: 'uppercase',
-    borderBottomLeftRadius: '8px',
-    borderBottomRightRadius: '8px',
-  }
-};

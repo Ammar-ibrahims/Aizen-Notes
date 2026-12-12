@@ -1,18 +1,18 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import api from '../api';
-import { useAuth } from '../context/AuthContext';
-import { Navigate, Link } from 'react-router-dom';
+import StatusBadge, { STATUSES } from '../components/StatusBadge';
+import { formatPKR } from '../utils/format';
+import { SearchIcon } from '../components/Icons';
 
 export default function AdminOrders() {
-  const { isAuthenticated } = useAuth();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState('all');
+  const [query, setQuery] = useState('');
+  const navigate = useNavigate();
 
-  if (!isAuthenticated) return <Navigate to="/admin/login" />;
-
-  useEffect(() => {
-    fetchOrders();
-  }, []);
+  useEffect(() => { fetchOrders(); }, []);
 
   const fetchOrders = async () => {
     try {
@@ -26,134 +26,89 @@ export default function AdminOrders() {
   };
 
   const handleStatusChange = async (id, status) => {
+    const prev = orders;
+    setOrders(o => o.map(x => x.id === id ? { ...x, status } : x));
     try {
       await api.put(`/api/orders/${id}/status`, { status });
-      fetchOrders(); // Refresh local list accurately
-    } catch (err) {
-      alert("Failed to update status.");
+    } catch {
+      setOrders(prev);
+      alert('Failed to update status.');
     }
   };
 
-  if (loading) return <div style={styles.loading}>Loading Orders Database...</div>;
+  const counts = useMemo(() => {
+    const c = { all: orders.length };
+    STATUSES.forEach(s => { c[s.value] = orders.filter(o => o.status === s.value).length; });
+    return c;
+  }, [orders]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return orders.filter(o =>
+      (tab === 'all' || o.status === tab) &&
+      (!q || `#${o.id} ${o.id} ${o.customer_name} ${o.customer_email} ${o.phone_number} ${o.city}`.toLowerCase().includes(q))
+    );
+  }, [orders, tab, query]);
 
   return (
-    <div style={styles.page}>
-      <div className="container">
-        <Link to="/admin" style={styles.backLink}>← Back to Dashboard</Link>
-        <h1 style={styles.title}>Global Orders Command</h1>
-        
-        <div style={styles.card}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', color: 'var(--color-text)' }}>
-            <thead>
-              <tr style={{ borderBottom: '1px solid rgba(255,215,0,0.2)' }}>
-                <th style={styles.th}>Order ID</th>
-                <th style={styles.th}>Customer</th>
-                <th style={styles.th}>Total (PKR)</th>
-                <th style={styles.th}>Status</th>
-                <th style={styles.th}>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {orders.map(order => (
-                <tr key={order.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
-                  <td style={styles.td}>#{order.id}</td>
-                  <td style={{...styles.td, fontSize: 13}}>
-                    <strong>{order.customer_name}</strong><br/>
-                    <span style={{color: 'var(--color-text-muted)'}}>{order.customer_email}</span>
-                  </td>
-                  <td style={{...styles.td, fontWeight: 700}}>
-                    {Number(order.total_amount).toFixed(2)}
-                  </td>
-                  <td style={styles.td}>
-                    <span style={{
-                        padding: '4px 8px', borderRadius: '4px', fontSize: 12, fontWeight: 700,
-                        backgroundColor: order.status === 'pending' ? 'rgba(255,152,0,0.1)' : (order.status === 'shipped' ? 'rgba(33,150,243,0.1)' : 'rgba(76,175,80,0.1)'),
-                        color: order.status === 'pending' ? '#ff9800' : (order.status === 'shipped' ? '#2196f3' : '#4caf50')
-                    }}>
-                      {order.status.toUpperCase()}
-                    </span>
-                  </td>
-                  <td style={styles.td}>
-                    <Link to={`/admin/orders/${order.id}`} style={styles.viewBtn}>View Details</Link>
-                  </td>
-                </tr>
-              ))}
-              {orders.length === 0 && (
-                <tr>
-                  <td colSpan="6" style={{...styles.td, textAlign: 'center'}}>No orders found in database.</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
+    <div>
+      <div className="admin-top">
+        <div>
+          <p className="muted small">{counts.pending || 0} waiting to be shipped</p>
+          <h1 className="admin-title" style={{ marginTop: 6 }}>Orders</h1>
         </div>
+        <label className="btn-ghost-sm" style={{ height: 42, cursor: 'text', minWidth: 260 }}>
+          <SearchIcon width={15} height={15} />
+          <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Search name, email, phone, #id" style={{ background: 'none', border: 'none', outline: 'none', color: 'var(--text)', fontWeight: 400, width: '100%' }} />
+        </label>
       </div>
+
+      <div className="tabs" style={{ marginBottom: 18 }}>
+        {[{ value: 'all', label: 'All' }, ...STATUSES].map(s => (
+          <button key={s.value} className={`tab ${tab === s.value ? 'active' : ''}`} onClick={() => setTab(s.value)}>
+            {s.label}<span className="count">{counts[s.value] || 0}</span>
+          </button>
+        ))}
+      </div>
+
+      {loading ? (
+        <div className="page-loader" style={{ minHeight: 300 }}><div className="spinner" /></div>
+      ) : (
+        <div className="card" style={{ padding: '18px 8px' }}>
+          <div className="table-wrap">
+            <table className="table">
+              <thead><tr><th>Order</th><th>Customer</th><th>Items</th><th>Total</th><th>Status</th><th></th></tr></thead>
+              <tbody>
+                {filtered.map(order => (
+                  <tr key={order.id}>
+                    <td style={{ whiteSpace: 'nowrap' }}>
+                      <Link to={`/admin/orders/${order.id}`} style={{ fontWeight: 600 }}>#{order.id}</Link>
+                      <div className="small muted">{new Date(order.created_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</div>
+                    </td>
+                    <td>
+                      {order.customer_name}
+                      <div className="small muted">{order.customer_email}</div>
+                    </td>
+                    <td className="small muted">{(order.items || []).reduce((s, i) => s + Number(i.quantity || 0), 0)} item(s)</td>
+                    <td style={{ whiteSpace: 'nowrap', fontWeight: 600 }}>{formatPKR(order.total_amount)} PKR</td>
+                    <td>
+                      <select className={`status status-${order.status}`} style={{ border: 'none', cursor: 'pointer', appearance: 'none', paddingRight: 12 }} value={order.status} onChange={e => handleStatusChange(order.id, e.target.value)} aria-label="Change status">
+                        {STATUSES.map(s => <option key={s.value} value={s.value} style={{ background: 'var(--surface)', color: 'var(--text)' }}>{s.label}</option>)}
+                      </select>
+                    </td>
+                    <td style={{ textAlign: 'right' }}>
+                      <button className="btn-ghost-sm" onClick={() => navigate(`/admin/orders/${order.id}`)}>View</button>
+                    </td>
+                  </tr>
+                ))}
+                {filtered.length === 0 && (
+                  <tr><td colSpan="6" className="muted" style={{ textAlign: 'center', padding: 48 }}>No orders found.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
-
-const styles = {
-  page: { padding: '80px 0', minHeight: '80vh' },
-  backLink: {
-    display: 'inline-block',
-    color: 'var(--color-primary)',
-    fontSize: 14,
-    marginBottom: 20,
-    textTransform: 'uppercase',
-    letterSpacing: '0.1em',
-    fontWeight: 700,
-  },
-  title: {
-    fontFamily: "var(--font-serif)",
-    fontSize: 32,
-    marginBottom: 40,
-  },
-  card: {
-    background: 'rgba(10, 8, 5, 0.6)',
-    backdropFilter: 'blur(12px)',
-    borderRadius: '16px',
-    padding: '30px',
-    border: '1px solid rgba(255,215,0,0.1)',
-    overflowX: 'auto',
-  },
-  th: {
-    textAlign: 'left',
-    padding: '16px',
-    color: 'var(--color-text-muted)',
-    fontSize: 12,
-    textTransform: 'uppercase',
-    letterSpacing: '0.1em',
-  },
-  td: {
-    padding: '16px',
-    verticalAlign: 'middle',
-  },
-  select: {
-    background: 'rgba(0,0,0,0.5)',
-    border: '1px solid rgba(255,255,255,0.1)',
-    padding: '8px',
-    borderRadius: '4px',
-    fontFamily: 'inherit',
-    fontWeight: 600,
-    outline: 'none',
-    cursor: 'pointer',
-  },
-  loading: {
-    textAlign: 'center', 
-    padding: 100, 
-    color: 'var(--color-primary)', 
-    fontSize: 20,
-    fontWeight: 600,
-    animation: 'pulse 1.5s infinite',
-  },
-  viewBtn: {
-    background: 'rgba(255,215,0,0.1)',
-    color: 'var(--color-primary)',
-    border: '1px solid var(--color-primary)',
-    padding: '6px 14px',
-    borderRadius: '4px',
-    fontSize: 12,
-    fontWeight: 700,
-    textDecoration: 'none',
-    transition: 'all 0.2s ease'
-  }
-};

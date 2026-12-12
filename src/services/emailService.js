@@ -82,7 +82,7 @@ const sendOrderEmail = async (order, items) => {
           </div>
 
           <p style="text-align: center;">
-            <a href="https://aizen-notes.com/orders" class="btn">View My Orders</a>
+            <a href="https://aizennotes.com/shop" class="btn">Continue Shopping</a>
           </p>
         </div>
         <div class="footer">

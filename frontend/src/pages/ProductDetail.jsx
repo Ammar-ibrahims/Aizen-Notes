@@ -1,316 +1,208 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
+import { motion, AnimatePresence } from 'framer-motion';
 import api from '../api';
 import { useCart } from '../context/CartContext';
 import { optimizeImage } from '../utils/cloudinary';
+import { formatPKR, FALLBACK_IMG } from '../utils/format';
+import ProductCard from '../components/ProductCard';
+import Reveal from '../components/Reveal';
+import { ArrowIcon, PlusIcon } from '../components/Icons';
+
+const EASE = [0.22, 1, 0.36, 1];
+
+function Accordion({ title, children, defaultOpen = false }) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div className="acc">
+      <button className="acc-head" onClick={() => setOpen(o => !o)} aria-expanded={open}>
+        <span>{title}</span>
+        <motion.span animate={{ rotate: open ? 45 : 0 }} transition={{ duration: 0.4 }}><PlusIcon width={16} height={16} /></motion.span>
+      </button>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.5, ease: EASE }} style={{ overflow: 'hidden' }}>
+            <div className="acc-body">{children}</div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
 
 export default function ProductDetail() {
   const { id } = useParams();
   const [product, setProduct] = useState(null);
+  const [related, setRelated] = useState([]);
   const [loading, setLoading] = useState(true);
   const [added, setAdded] = useState(false);
   const [selectedImage, setSelectedImage] = useState('');
   const [selectedVariant, setSelectedVariant] = useState(null);
+  const [qty, setQty] = useState(1);
   const { addToCart } = useCart();
 
   useEffect(() => {
+    setLoading(true);
+    setQty(1);
     api.get(`/api/products/${id}`)
       .then(res => {
         setProduct(res.data);
-        setSelectedImage(res.data.image_url);
-        if (res.data.variants && res.data.variants.length > 0) {
-          setSelectedVariant(res.data.variants[0]);
-        }
+        setSelectedImage(res.data.images?.[0] || res.data.image_url);
+        setSelectedVariant(res.data.variants?.length > 0 ? res.data.variants[0] : null);
       })
-      .catch(console.error)
+      .catch(() => setProduct(null))
       .finally(() => setLoading(false));
+    api.get('/api/products')
+      .then(res => setRelated((res.data || []).filter(p => String(p.id) !== String(id)).slice(0, 3)))
+      .catch(() => {});
   }, [id]);
 
   const handleAdd = () => {
-    addToCart(product, selectedVariant);
+    addToCart(product, selectedVariant, qty);
     setAdded(true);
     setTimeout(() => setAdded(false), 2000);
   };
 
-  if (loading) return <div style={styles.loading}>Loading...</div>;
-  if (!product) return <div style={styles.loading}>Product not found.</div>;
+  if (loading) return <div className="page-loader"><div className="spinner" /></div>;
+  if (!product) {
+    return (
+      <div className="page container"><div className="empty-state">
+        <h2 className="h2">Product not found</h2>
+        <Link to="/shop" className="btn btn-primary">Back to shop</Link>
+      </div></div>
+    );
+  }
+
+  const images = (Array.isArray(product.images) && product.images.length ? product.images : [product.image_url]).filter(Boolean);
+  const price = selectedVariant ? parseFloat(selectedVariant.price) : parseFloat(product.price);
+  const soldOut = Number(product.stock) <= 0;
 
   return (
-    <div style={styles.page}>
-      <div style={styles.ambientGlow1}></div>
-      <div style={styles.ambientGlow2}></div>
+    <div className="page">
+      <div className="container">
+        <nav className="small muted crumbs" aria-label="Breadcrumb">
+          <Link to="/">Home</Link><span>/</span><Link to="/shop">Shop</Link><span>/</span><span style={{ color: 'var(--text)' }}>{product.name}</span>
+        </nav>
 
-      <div className="container" style={{ position: 'relative', zIndex: 2 }}>
-        <Link to="/shop" style={styles.back}>← Back to Shop</Link>
-        
-        <div className="product-layout">
-          <div style={styles.imageSection}>
-            <div style={styles.imageWrap}>
-              <img
-                src={optimizeImage(selectedImage) || 'https://images.unsplash.com/photo-1541643600914-78b084683702?w=600'}
-                alt={product.name}
-                style={styles.image}
-              />
-            </div>
-            
-            {product.images && product.images.length > 1 && (
-              <div style={styles.thumbnails}>
-                {product.images.map((img, i) => (
-                  <div 
-                    key={i} 
-                    style={{
-                      ...styles.thumbWrap,
-                      borderColor: selectedImage === img ? 'var(--color-primary)' : 'rgba(255,255,255,0.1)',
-                      boxShadow: selectedImage === img ? '0 0 15px var(--color-primary)' : 'none'
-                    }}
-                    onClick={() => setSelectedImage(img)}
-                  >
-                    <img src={optimizeImage(img)} alt={`Thumb ${i}`} style={styles.thumbImg} />
-                  </div>
+        <div className="pd-grid">
+          <div className="pd-gallery">
+            {images.length > 1 && (
+              <div className="pd-thumbs">
+                {images.map((img, i) => (
+                  <button key={i} className={`pd-thumb ${selectedImage === img ? 'active' : ''}`} onClick={() => setSelectedImage(img)} aria-label={`Image ${i + 1}`}>
+                    <img src={optimizeImage(img, 200)} alt="" />
+                  </button>
                 ))}
               </div>
             )}
+            <div className="pd-main">
+              <AnimatePresence mode="wait">
+                <motion.img
+                  key={selectedImage}
+                  src={optimizeImage(selectedImage, 1200) || FALLBACK_IMG}
+                  alt={product.name}
+                  initial={{ opacity: 0, scale: 1.04 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.7, ease: EASE }}
+                  onError={(e) => { e.currentTarget.src = FALLBACK_IMG; }}
+                />
+              </AnimatePresence>
+            </div>
           </div>
-          
-          <div className="glass" style={styles.info}>
-            <span style={styles.category}>{product.category}</span>
-            <h1 style={styles.name}>{product.name}</h1>
-            <div style={styles.titleUnderline}></div>
-            
-            <p style={styles.price}>
-              {selectedVariant 
-                ? parseFloat(selectedVariant.price).toFixed(2) 
-                : parseFloat(product.price).toFixed(2)} PKR
-            </p>
 
-            {product.variants && product.variants.length > 0 && (
-              <div style={styles.variantSection}>
-                <p style={styles.variantLabel}>Selected Size:</p>
-                <div style={styles.variantGrid}>
+          <motion.div className="pd-info" initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 1, ease: EASE }}>
+            {product.category && <span className="eyebrow">{product.category}</span>}
+            <h1 className="h1" style={{ margin: '18px 0 20px' }}>{product.name}</h1>
+            <p className="price" style={{ fontSize: 24 }}>{formatPKR(price)}<small>PKR</small></p>
+
+            {product.variants?.length > 0 && (
+              <div style={{ marginTop: 36 }}>
+                <p className="label" style={{ marginBottom: 14 }}>Size</p>
+                <div className="chips">
                   {product.variants.map((v, i) => (
-                    <button
-                      key={i}
-                      style={{
-                        ...styles.variantBtn,
-                        borderColor: selectedVariant?.ml === v.ml ? 'var(--color-primary)' : 'rgba(255,255,255,0.1)',
-                        background: selectedVariant?.ml === v.ml ? 'rgba(255,215,0,0.1)' : 'transparent',
-                        color: selectedVariant?.ml === v.ml ? 'var(--color-primary)' : '#fff',
-                        boxShadow: selectedVariant?.ml === v.ml ? '0 0 15px rgba(255,215,0,0.2)' : 'none',
-                      }}
-                      onClick={() => setSelectedVariant(v)}
-                    >
-                      {v.ml}ml
+                    <button key={i} className={`chip ${String(selectedVariant?.ml) === String(v.ml) ? 'active' : ''}`} onClick={() => setSelectedVariant(v)}>
+                      {v.ml} ml
                     </button>
                   ))}
                 </div>
               </div>
             )}
 
-            <p style={styles.desc}>{product.description}</p>
-            
-            <div style={styles.stock}>
-              {product.stock > 0
-                ? <span style={styles.inStock}>● {product.stock} in stock - Ready to ship</span>
-                : <span style={styles.outOfStock}>● Out of stock</span>}
-            </div>
-            
-            <div style={{ marginTop: 24 }}>
-              <button
-                className="btn-3d"
-                style={{
-                  ...styles.addBtn,
-                  background: added ? 'linear-gradient(135deg, #3a7a3a, #2a5a2a)' : undefined,
-                  boxShadow: added ? '0 0 20px rgba(58,122,58,0.6)' : undefined,
-                  color: added ? '#fff' : undefined,
-                  borderColor: added ? '#3a7a3a' : undefined,
-                  opacity: product.stock === 0 ? 0.5 : 1,
-                  cursor: product.stock === 0 ? 'not-allowed' : 'pointer',
-                  transform: added ? 'scale(0.98)' : undefined
-                }}
-                onClick={handleAdd}
-                disabled={product.stock === 0 || added}
-              >
-                {added ? 'Added to Cart ✓' : 'Add to Cart'}
+            <div className="pd-buy">
+              <div className="qty" aria-label="Quantity">
+                <button onClick={() => setQty(q => Math.max(1, q - 1))} aria-label="Decrease">−</button>
+                <span>{qty}</span>
+                <button onClick={() => setQty(q => q + 1)} aria-label="Increase">+</button>
+              </div>
+              <button className={`btn ${added ? 'btn-gold' : 'btn-primary'}`} style={{ flex: 1 }} onClick={handleAdd} disabled={soldOut || added}>
+                {soldOut ? 'Sold out' : added ? 'Added to cart ✓' : <>Add to cart — {formatPKR(price * qty)} PKR</>}
               </button>
             </div>
-          </div>
+            {!soldOut && (
+              <Link to="/cart" className="link-underline" style={{ marginTop: 22 }}>Go to cart <ArrowIcon /></Link>
+            )}
+
+            <p className="small" style={{ marginTop: 24, color: soldOut ? 'var(--danger)' : 'var(--success)' }}>
+              ● {soldOut ? 'Out of stock' : Number(product.stock) <= 5 ? `Only ${product.stock} left — ready to ship` : 'In stock — ready to ship'}
+            </p>
+
+            <div style={{ marginTop: 36 }}>
+              <Accordion title="Description" defaultOpen>
+                <p style={{ whiteSpace: 'pre-line' }}>{product.description || 'A signature Aizen Notes fragrance.'}</p>
+              </Accordion>
+              <Accordion title="Concentration">
+                <p>Blended with a rich 40% perfume oil concentration for deep projection and lasting wear.</p>
+              </Accordion>
+              <Accordion title="Shipping">
+                <p>Free shipping on every order. You'll receive an email confirmation as soon as your order is placed.</p>
+              </Accordion>
+            </div>
+          </motion.div>
         </div>
+
+        {related.length > 0 && (
+          <section style={{ marginTop: 140 }}>
+            <div className="section-head">
+              <div>
+                <span className="eyebrow">You may also like</span>
+                <h2 className="h2">More from the <span className="italic">collection</span></h2>
+              </div>
+              <Link to="/shop" className="link-underline">View all <ArrowIcon /></Link>
+            </div>
+            <div className="products-grid">
+              {related.map((p, i) => <Reveal key={p.id} delay={i * 0.1}><ProductCard product={p} /></Reveal>)}
+            </div>
+          </section>
+        )}
       </div>
+      <style>{`
+        .crumbs { display: flex; gap: 10px; margin-bottom: 36px; flex-wrap: wrap; }
+        .crumbs a:hover { color: var(--text); }
+        .pd-grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 80px; align-items: start; }
+        .pd-gallery { display: grid; grid-template-columns: auto 1fr; gap: 16px; position: sticky; top: calc(var(--nav-h) + 20px); }
+        .pd-thumbs { display: flex; flex-direction: column; gap: 12px; }
+        .pd-thumb { width: 72px; aspect-ratio: 4/5; border-radius: 4px; overflow: hidden; opacity: 0.5; border: 1px solid transparent; transition: all 0.3s; }
+        .pd-thumb img { width: 100%; height: 100%; object-fit: cover; }
+        .pd-thumb.active, .pd-thumb:hover { opacity: 1; border-color: var(--gold); }
+        .pd-main { aspect-ratio: 4/5; overflow: hidden; border-radius: var(--radius); background: var(--surface); grid-column: 2; }
+        .pd-main img { width: 100%; height: 100%; object-fit: cover; }
+        .pd-buy { display: flex; gap: 12px; margin-top: 36px; }
+        .pd-buy .qty { height: 54px; }
+        .acc { border-top: 1px solid var(--line); }
+        .acc:last-child { border-bottom: 1px solid var(--line); }
+        .acc-head { width: 100%; display: flex; justify-content: space-between; align-items: center; padding: 20px 0; font-size: 12px; font-weight: 600; letter-spacing: 0.2em; text-transform: uppercase; }
+        .acc-body { padding-bottom: 22px; color: var(--text-2); line-height: 1.8; }
+        @media (max-width: 900px) {
+          .pd-grid { grid-template-columns: 1fr; gap: 40px; }
+          .pd-gallery { position: static; grid-template-columns: 1fr; }
+          .pd-main { grid-column: 1; grid-row: 1; }
+          .pd-thumbs { flex-direction: row; overflow-x: auto; }
+          .pd-thumb { width: 64px; flex-shrink: 0; }
+          .pd-buy { flex-direction: column; }
+          .pd-buy .qty { width: fit-content; }
+        }
+      `}</style>
     </div>
   );
 }
-
-const styles = {
-  page: { 
-    padding: '60px 0 100px',
-    position: 'relative',
-    overflow: 'hidden',
-  },
-  ambientGlow1: {
-    position: 'absolute',
-    top: '0',
-    left: '10%',
-    width: '600px',
-    height: '600px',
-    background: 'radial-gradient(circle, rgba(255,215,0,0.05) 0%, transparent 60%)',
-    filter: 'blur(80px)',
-    zIndex: 0,
-  },
-  ambientGlow2: {
-    position: 'absolute',
-    bottom: '-10%',
-    right: '10%',
-    width: '500px',
-    height: '500px',
-    background: 'radial-gradient(circle, rgba(255,215,0,0.04) 0%, transparent 60%)',
-    filter: 'blur(80px)',
-    zIndex: 0,
-  },
-  loading: { 
-    textAlign: 'center', 
-    padding: 100, 
-    color: 'var(--color-primary)', 
-    fontSize: 20,
-    fontWeight: 600,
-    letterSpacing: '0.1em',
-    animation: 'pulse-glow 2s infinite',
-  },
-  back: {
-    display: 'inline-block',
-    color: 'var(--color-text-muted)',
-    fontSize: 14,
-    marginBottom: 40,
-    fontWeight: 600,
-    textTransform: 'uppercase',
-    letterSpacing: '0.1em',
-    transition: 'var(--transition)',
-  },
-  imageWrap: {
-    borderRadius: 'var(--radius-lg)',
-    overflow: 'hidden',
-    aspectRatio: '4/5',
-    boxShadow: 'var(--shadow-3d-card)',
-    border: '1px solid rgba(255,215,0,0.2)',
-    animation: 'float-3d 6s ease-in-out infinite',
-    transformStyle: 'preserve-3d',
-  },
-  image: {
-    width: '100%',
-    height: '100%',
-    objectFit: 'cover',
-  },
-  info: {
-    display: 'flex',
-    flexDirection: 'column',
-    padding: '48px',
-    borderRadius: 'var(--radius-lg)',
-  },
-  category: {
-    fontSize: 12,
-    color: 'var(--color-primary)',
-    letterSpacing: '0.2em',
-    textTransform: 'uppercase',
-    fontWeight: 800,
-    marginBottom: 16,
-  },
-  name: {
-    fontFamily: "var(--font-serif)",
-    fontSize: 48,
-    fontWeight: 800,
-    color: 'var(--color-text)',
-    lineHeight: 1.1,
-    marginBottom: 16,
-    textShadow: '0 4px 20px rgba(0,0,0,0.5)',
-  },
-  titleUnderline: {
-    width: 60,
-    height: 3,
-    background: 'linear-gradient(90deg, var(--color-primary), transparent)',
-    marginBottom: 24,
-    borderRadius: 2,
-  },
-  price: {
-    fontFamily: "var(--font-serif)",
-    fontSize: 36,
-    fontWeight: 900,
-    background: 'linear-gradient(135deg, #ffd700, #aa8800)',
-    backgroundClip: 'text',
-    WebkitBackgroundClip: 'text',
-    WebkitTextFillColor: 'transparent',
-    marginBottom: 24,
-  },
-  desc: {
-    color: 'var(--color-text-muted)',
-    fontSize: 16,
-    lineHeight: 1.8,
-    marginBottom: 32,
-    whiteSpace: 'pre-wrap',
-  },
-  stock: { 
-    padding: '12px 16px',
-    background: 'rgba(0,0,0,0.4)',
-    borderRadius: 'var(--radius)',
-    display: 'inline-block',
-    alignSelf: 'flex-start',
-    border: '1px solid rgba(255,255,255,0.05)',
-  },
-  inStock: { color: '#4ade80', fontSize: 13, fontWeight: 600, letterSpacing: '0.05em' },
-  outOfStock: { color: '#f87171', fontSize: 13, fontWeight: 600, letterSpacing: '0.05em' },
-  addBtn: {
-    padding: '16px 40px',
-    fontSize: 14,
-    width: '100%',
-  },
-  imageSection: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 20
-  },
-  thumbnails: {
-    display: 'flex',
-    gap: 12,
-    flexWrap: 'wrap',
-    justifyContent: 'center'
-  },
-  thumbWrap: {
-    width: 70,
-    height: 70,
-    borderRadius: 12,
-    overflow: 'hidden',
-    cursor: 'pointer',
-    border: '2px solid transparent',
-    transition: 'var(--transition)',
-    background: 'rgba(0,0,0,0.3)',
-  },
-  thumbImg: {
-    width: '100%',
-    height: '100%',
-    objectFit: 'cover'
-  },
-  variantSection: {
-    marginBottom: 32,
-  },
-  variantLabel: {
-    color: 'var(--color-text-muted)',
-    fontSize: 12,
-    textTransform: 'uppercase',
-    letterSpacing: '0.1em',
-    marginBottom: 12,
-    fontWeight: 700,
-  },
-  variantGrid: {
-    display: 'flex',
-    gap: 12,
-    flexWrap: 'wrap',
-  },
-  variantBtn: {
-    padding: '10px 24px',
-    borderRadius: 50,
-    border: '2px solid',
-    fontSize: 14,
-    fontWeight: 700,
-    cursor: 'pointer',
-    transition: 'var(--transition)',
-    fontFamily: 'inherit',
-  }
-};

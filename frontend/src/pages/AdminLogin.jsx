@@ -1,175 +1,76 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Navigate, Link, useLocation } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
+import { ArrowIcon } from '../components/Icons';
 
 export default function AdminLogin() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  
-  const { login } = useAuth();
+  const { login, isAuthenticated } = useAuth();
   const navigate = useNavigate();
+  const expired = new URLSearchParams(useLocation().search).get('expired');
+
+  if (isAuthenticated) return <Navigate to="/admin" replace />;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setLoading(true);
-    
     try {
       await login(username, password);
       navigate('/admin');
     } catch (err) {
-      setError(err.response?.data?.error || 'Failed to login');
+      setError(err.response?.data?.error || 'Failed to login. Please try again.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div style={styles.page}>
-      <div style={styles.ambientGlow}></div>
-      <div className="container" style={styles.container}>
-        <div className="glass" style={styles.card}>
-          <div style={styles.header}>
-            <h1 style={styles.title}>Admin Portal</h1>
-            <p style={styles.subtitle}>Secure Access Required</p>
-          </div>
-          
-          {error && <div style={styles.error}>{error}</div>}
-          
-          <form onSubmit={handleSubmit} style={styles.form}>
-            <div style={styles.inputGroup}>
-              <label style={styles.label}>Username</label>
-              <input
-                type="text"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                style={styles.input}
-                placeholder="Enter admin username"
-              />
+    <div className="login-wrap">
+      <div className="login-art" aria-hidden="true">
+        <img src="/hero-bottle.jpg" alt="" />
+        <div className="login-art-veil" />
+        <div className="login-art-text">
+          <span className="script" style={{ fontSize: 64, color: '#e3cb9b' }}>Aizen Notes</span>
+          <p style={{ color: 'rgba(243,238,230,0.75)' }}>Store operations</p>
+        </div>
+      </div>
+      <motion.div className="login-panel" initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}>
+        <Link to="/"><img src="/logo.png" alt="Aizen Notes" className="logo-img" style={{ height: 18 }} /></Link>
+        <div style={{ marginTop: 'auto', marginBottom: 'auto', width: '100%' }}>
+          <span className="eyebrow">Admin</span>
+          <h1 className="h2" style={{ margin: '16px 0 36px' }}>Welcome <span className="italic">back.</span></h1>
+          {expired && !error && <div className="alert" style={{ marginBottom: 20, borderColor: 'var(--line-strong)' }}>Your session expired. Please sign in again.</div>}
+          {error && <div className="alert alert-error" style={{ marginBottom: 20 }}>{error}</div>}
+          <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+            <div className="field">
+              <label className="label" htmlFor="u">Username</label>
+              <input id="u" className="input" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} placeholder="Admin username" required />
             </div>
-            
-            <div style={styles.inputGroup}>
-              <label style={styles.label}>Password</label>
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                style={styles.input}
-                placeholder="••••••••"
-              />
+            <div className="field">
+              <label className="label" htmlFor="p">Password</label>
+              <input id="p" className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="••••••••" required />
             </div>
-            
-            <button 
-              type="submit" 
-              className="btn-3d" 
-              style={styles.btn}
-              disabled={loading}
-            >
-              {loading ? 'Verifying...' : 'Access Vault'}
+            <button type="submit" className="btn btn-primary btn-block" disabled={loading} style={{ marginTop: 10 }}>
+              {loading ? 'Signing in…' : <>Sign in <ArrowIcon /></>}
             </button>
           </form>
         </div>
-      </div>
+        <Link to="/" className="small muted">← Back to store</Link>
+      </motion.div>
+      <style>{`
+        .login-wrap { min-height: 100vh; display: grid; grid-template-columns: 1.1fr 1fr; }
+        .login-art { position: relative; overflow: hidden; }
+        .login-art img { width: 100%; height: 100%; object-fit: cover; }
+        .login-art-veil { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(11,10,9,0.25), rgba(11,10,9,0.85)); }
+        .login-art-text { position: absolute; left: 48px; bottom: 48px; }
+        .login-panel { padding: 40px clamp(24px, 6vw, 88px); display: flex; flex-direction: column; align-items: flex-start; max-width: 620px; width: 100%; justify-self: center; }
+        @media (max-width: 860px) { .login-wrap { grid-template-columns: 1fr; } .login-art { display: none; } .login-panel { min-height: 100vh; } }
+      `}</style>
     </div>
   );
 }
-
-const styles = {
-  page: {
-    minHeight: '80vh',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    position: 'relative',
-    overflow: 'hidden',
-    padding: '40px 24px',
-  },
-  ambientGlow: {
-    position: 'absolute',
-    top: '50%',
-    left: '50%',
-    transform: 'translate(-50%, -50%)',
-    width: '400px',
-    height: '400px',
-    background: 'radial-gradient(circle, rgba(255,215,0,0.08) 0%, transparent 60%)',
-    filter: 'blur(60px)',
-    zIndex: 0,
-  },
-  container: {
-    position: 'relative',
-    zIndex: 1,
-    width: '100%',
-    display: 'flex',
-    justifyContent: 'center',
-  },
-  card: {
-    width: '100%',
-    maxWidth: '480px',
-    padding: '48px',
-    borderRadius: 'var(--radius-lg)',
-    boxShadow: 'var(--shadow-3d-card)',
-  },
-  header: {
-    textAlign: 'center',
-    marginBottom: 40,
-  },
-  title: {
-    fontFamily: "var(--font-serif)",
-    color: 'var(--color-primary)',
-    fontSize: 32,
-    fontWeight: 800,
-    marginBottom: 8,
-  },
-  subtitle: {
-    color: 'var(--color-text-muted)',
-    fontSize: 14,
-    letterSpacing: '0.1em',
-    textTransform: 'uppercase',
-  },
-  error: {
-    background: 'rgba(255,50,50,0.1)',
-    color: '#ff6b6b',
-    padding: '12px 16px',
-    borderRadius: '8px',
-    fontSize: 14,
-    marginBottom: 24,
-    border: '1px solid rgba(255,50,50,0.2)',
-    textAlign: 'center',
-  },
-  form: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 24,
-  },
-  inputGroup: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 8,
-  },
-  label: {
-    color: 'var(--color-text)',
-    fontSize: 12,
-    fontWeight: 700,
-    letterSpacing: '0.1em',
-    textTransform: 'uppercase',
-  },
-  input: {
-    background: 'rgba(0,0,0,0.4)',
-    border: '1px solid rgba(255,215,0,0.2)',
-    padding: '16px',
-    borderRadius: '8px',
-    color: '#fff',
-    fontSize: 16,
-    fontFamily: "var(--font-sans)",
-    outline: 'none',
-    transition: 'border 0.3s',
-  },
-  btn: {
-    marginTop: 16,
-    width: '100%',
-    padding: '16px',
-    fontSize: 14,
-  }
-};

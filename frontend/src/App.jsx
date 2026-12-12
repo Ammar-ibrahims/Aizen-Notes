@@ -1,10 +1,15 @@
 import React, { lazy, Suspense } from 'react';
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Outlet } from 'react-router-dom';
 import { CartProvider } from './context/CartContext';
 import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
+import AdminAwayLogger from './components/AdminAwayLogger';
+import FloatingCart from './components/FloatingCart';
+import ScrollToTop from './components/ScrollToTop';
+import SmoothScroll from './components/SmoothScroll';
+import AdminLayout from './components/AdminLayout';
 
 // Lazy load pages for performance
 const Home = lazy(() => import('./pages/Home'));
@@ -12,14 +17,27 @@ const Shop = lazy(() => import('./pages/Shop'));
 const ProductDetail = lazy(() => import('./pages/ProductDetail'));
 const Cart = lazy(() => import('./pages/Cart'));
 const Checkout = lazy(() => import('./pages/Checkout'));
+const NotFound = lazy(() => import('./pages/NotFound'));
 const AdminLogin = lazy(() => import('./pages/AdminLogin'));
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
 const AdminProducts = lazy(() => import('./pages/AdminProducts'));
 const AdminOrders = lazy(() => import('./pages/AdminOrders'));
 const AdminOrderDetail = lazy(() => import('./pages/AdminOrderDetail'));
-import AdminAwayLogger from './components/AdminAwayLogger';
-import FloatingCart from './components/FloatingCart';
-import ScrollToTop from './components/ScrollToTop';
+
+const Loader = () => <div className="page-loader"><div className="spinner" /></div>;
+
+function StoreLayout() {
+  return (
+    <>
+      <Navbar />
+      <FloatingCart />
+      <main style={{ minHeight: '70vh' }}>
+        <Suspense fallback={<Loader />}><Outlet /></Suspense>
+      </main>
+      <Footer />
+    </>
+  );
+}
 
 export default function App() {
   return (
@@ -28,26 +46,25 @@ export default function App() {
         <CartProvider>
           <Router>
             <ScrollToTop />
+            <SmoothScroll />
             <AdminAwayLogger />
-            <Navbar />
-            <FloatingCart />
-            <main style={{ minHeight: 'calc(100vh - 160px)' }}>
-              <Suspense fallback={<div style={{ padding: '100px', textAlign: 'center', color: 'var(--color-primary)' }}>Loading Premium Experience...</div>}>
-                <Routes>
-                  <Route path="/" element={<Home />} />
-                  <Route path="/shop" element={<Shop />} />
-                  <Route path="/product/:id" element={<ProductDetail />} />
-                  <Route path="/cart" element={<Cart />} />
-                  <Route path="/checkout" element={<Checkout />} />
-                  <Route path="/admin/login" element={<AdminLogin />} />
-                  <Route path="/admin" element={<AdminDashboard />} />
-                  <Route path="/admin/products" element={<AdminProducts />} />
-                  <Route path="/admin/orders" element={<AdminOrders />} />
-                  <Route path="/admin/orders/:id" element={<AdminOrderDetail />} />
-                </Routes>
-              </Suspense>
-            </main>
-            <Footer />
+            <Routes>
+              <Route element={<StoreLayout />}>
+                <Route path="/" element={<Home />} />
+                <Route path="/shop" element={<Shop />} />
+                <Route path="/product/:id" element={<ProductDetail />} />
+                <Route path="/cart" element={<Cart />} />
+                <Route path="/checkout" element={<Checkout />} />
+                <Route path="*" element={<NotFound />} />
+              </Route>
+              <Route path="/admin/login" element={<Suspense fallback={<Loader />}><AdminLogin /></Suspense>} />
+              <Route path="/admin" element={<AdminLayout />}>
+                <Route index element={<AdminDashboard />} />
+                <Route path="products" element={<AdminProducts />} />
+                <Route path="orders" element={<AdminOrders />} />
+                <Route path="orders/:id" element={<AdminOrderDetail />} />
+              </Route>
+            </Routes>
           </Router>
         </CartProvider>
       </AuthProvider>

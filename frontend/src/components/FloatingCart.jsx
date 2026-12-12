@@ -1,33 +1,52 @@
-import React from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
 import { useCart } from '../context/CartContext';
+import { BagIcon, WhatsAppIcon } from './Icons';
+import { STORE } from '../utils/format';
 
+// Floating cart + WhatsApp buttons, and a small "added to cart" toast
 export default function FloatingCart() {
-  const { totalItems } = useCart();
-  const navigate = useNavigate();
+  const { totalItems, lastAdded } = useCart();
+  const { pathname } = useLocation();
+  const [toast, setToast] = useState(null);
 
-  if (totalItems === 0) return null;
+  useEffect(() => {
+    if (!lastAdded) return;
+    setToast(lastAdded);
+    const t = setTimeout(() => setToast(null), 2600);
+    return () => clearTimeout(t);
+  }, [lastAdded]);
+
+  const showCart = totalItems > 0 && !['/cart', '/checkout'].includes(pathname);
 
   return (
-    <div className="floating-cart" onClick={() => navigate('/cart')}>
-      <div className="floating-cart-inner">
-        <svg 
-          xmlns="http://www.w3.org/2000/svg" 
-          width="28" 
-          height="28" 
-          viewBox="0 0 24 24" 
-          fill="none" 
-          stroke="currentColor" 
-          strokeWidth="2.5" 
-          strokeLinecap="round" 
-          strokeLinejoin="round"
-        >
-          <circle cx="9" cy="21" r="1" />
-          <circle cx="20" cy="21" r="1" />
-          <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
-        </svg>
-        <div className="cart-badge">{totalItems}</div>
+    <>
+      <div className="float-stack">
+        {STORE.whatsapp && (
+          <a className="float-btn float-wa" href={`https://wa.me/${STORE.whatsapp}?text=${encodeURIComponent('Hi Aizen Notes! I have a question about your perfumes.')}`} target="_blank" rel="noreferrer" aria-label="Chat on WhatsApp">
+            <WhatsAppIcon />
+          </a>
+        )}
+        <AnimatePresence>
+          {showCart && (
+            <motion.div initial={{ scale: 0, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0, opacity: 0 }} transition={{ type: 'spring', stiffness: 300, damping: 22 }}>
+              <Link to="/cart" className="float-btn float-cart" aria-label={`Cart, ${totalItems} items`}>
+                <BagIcon width={22} height={22} />
+                <span className="badge">{totalItems}</span>
+              </Link>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
-    </div>
+      <AnimatePresence>
+        {toast && (
+          <motion.div className="toast" initial={{ opacity: 0, y: 20, x: '-50%' }} animate={{ opacity: 1, y: 0, x: '-50%' }} exit={{ opacity: 0, y: 20, x: '-50%' }}>
+            <span>{toast.name} added to your cart</span>
+            <Link to="/cart">View cart</Link>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </>
   );
 }
