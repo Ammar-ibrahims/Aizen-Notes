@@ -1,15 +1,11 @@
 import axios from 'axios';
 
-const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-
+// The API lives on the same domain under /api (Netlify Functions in production,
+// Vite proxy to localhost:3000 during local development).
 const api = axios.create({
-  baseURL: isLocal 
-    ? 'http://localhost:3000' 
-    : 'https://mediumorchid-alpaca-129729.hostingersite.com', // HARDCODED for production
-  timeout: 10000,
+  baseURL: import.meta.env.VITE_API_URL || '',
+  timeout: 20000,
 });
-
-console.log('API Client Initialized with BaseURL:', api.defaults.baseURL);
 
 // Attach JWT token to every request automatically
 api.interceptors.request.use((config) => {

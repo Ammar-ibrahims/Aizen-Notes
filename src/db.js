@@ -11,7 +11,11 @@ if (!connectionString) {
 
 const pool = new Pool({
   connectionString: connectionString,
-  ssl: connectionString?.includes('localhost') ? false : { rejectUnauthorized: false }
+  ssl: connectionString?.includes('localhost') ? false : { rejectUnauthorized: false },
+  // Serverless-friendly: few connections, close idle ones quickly
+  max: 3,
+  idleTimeoutMillis: 10000,
+  connectionTimeoutMillis: 8000,
 });
 
 pool.on('error', (err) => {

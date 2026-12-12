@@ -1,4 +1,5 @@
 const jwt = require('jsonwebtoken');
+const { getJwtSecret } = require('../config');
 
 const authMiddleware = (req, res, next) => {
   const token = req.header('Authorization')?.replace('Bearer ', '');
@@ -8,12 +9,11 @@ const authMiddleware = (req, res, next) => {
   }
 
   try {
-    const defaultSecret = process.env.JWT_SECRET || 'fallback_secret_key_for_dev_only';
-    const decoded = jwt.verify(token, defaultSecret);
+    const decoded = jwt.verify(token, getJwtSecret());
     req.admin = decoded;
     next();
   } catch (ex) {
-    res.status(400).json({ error: 'Invalid token.' });
+    res.status(401).json({ error: 'Invalid or expired token.' });
   }
 };
 

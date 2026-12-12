@@ -184,17 +184,39 @@ export default function AdminProducts() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (uploadingImage) {
+      alert('Please wait for images to finish uploading.');
+      return;
+    }
     try {
+      // Ensure images is always a valid array
+      const payload = {
+        ...formData,
+        images: Array.isArray(formData.images) ? formData.images : [],
+        variants: Array.isArray(formData.variants) ? formData.variants : [],
+      };
+
       if (editingProduct) {
-        const res = await api.put(`/api/products/${editingProduct.id}`, formData);
+        const res = await api.put(`/api/products/${editingProduct.id}`, payload);
         setProducts(products.map(p => p.id === editingProduct.id ? res.data : p));
       } else {
-        const res = await api.post('/api/products', formData);
+        const res = await api.post('/api/products', payload);
         setProducts([res.data, ...products]);
       }
       closeModal();
+      alert('Product saved successfully!');
     } catch (err) {
-      alert('Failed to save product');
+      const status = err.response?.status;
+      const message = err.response?.data?.error || err.message || 'Unknown error';
+      console.error('Save product error:', err.response || err);
+
+      if (status === 401 || status === 400) {
+        alert(`Authentication failed (${status}): ${message}\n\nYour session may have expired. Please log out and log in again.`);
+      } else if (status === 500) {
+        alert(`Server error (500): ${message}\n\nCheck the backend logs for details.`);
+      } else {
+        alert(`Failed to save product.\nStatus: ${status || 'Network Error'}\nError: ${message}`);
+      }
     }
   };
 

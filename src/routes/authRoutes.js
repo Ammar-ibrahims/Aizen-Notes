@@ -3,6 +3,7 @@ const router = express.Router();
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const pool = require('../db');
+const { getJwtSecret } = require('../config');
 
 // @route   POST /api/auth/login
 // @desc    Authenticate admin & get token
@@ -36,20 +37,11 @@ router.post('/login', async (req, res) => {
       }
     };
 
-    const secret = process.env.JWT_SECRET || 'fallback_secret_key_for_dev_only';
-
-    jwt.sign(
-      payload,
-      secret,
-      { expiresIn: '12h' },
-      (err, token) => {
-        if (err) throw err;
-        res.json({ token, user: payload.admin });
-      }
-    );
+    const token = jwt.sign(payload, getJwtSecret(), { expiresIn: '12h' });
+    res.json({ token, user: payload.admin });
   } catch (err) {
     console.error(err.message);
-    res.status(500).send('Server error');
+    res.status(500).json({ error: 'Server error' });
   }
 });
 

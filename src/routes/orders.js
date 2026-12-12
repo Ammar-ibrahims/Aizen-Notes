@@ -5,61 +5,87 @@ const authMiddleware = require('../middleware/authMiddleware');
 const { sendOrderEmail } = require('../services/emailService');
 const { sendAdminWhatsAppAlert } = require('../services/whatsappService');
 
+// Wait for a promise, but give up after `ms` so the function never hangs
+const withTimeout = (promise, ms, label) =>
+  Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error(`${label} timed out`)), ms)),
+  ]);
+
 router.post('/', async (req, res) => {
   const { customer_name, customer_email, city, state, address, phone_number, items } = req.body;
-  if (!customer_name || !customer_email || !city || !state || !address || !phone_number || !items || items.length === 0) {
+  if (!customer_name || !customer_email || !city || !state || !address || !phone_number || !Array.isArray(items) || items.length === 0) {
     return res.status(400).json({ error: 'Missing required shipping fields' });
   }
 
   const client = await pool.connect();
+  let order;
+  let itemsWithNames = [];
   try {
-    await client.query('BEGIN');
+    // Look up real prices from the database (never trust prices sent by the browser)
+    const productIds = [...new Set(items.map(i => parseInt(i.product_id, 10)))];
+    const { rows: products } = await client.query(
+      'SELECT id, name, price, variants FROM products WHERE id = ANY($1::int[]) AND is_deleted = false',
+      [productIds]
+    );
+    const byId = new Map(products.map(p => [p.id, p]));
 
-    const totalAmount = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+    const pricedItems = [];
+    for (const item of items) {
+      const product = byId.get(parseInt(item.product_id, 10));
+      const quantity = parseInt(item.quantity, 10);
+      if (!product || !quantity || quantity < 1) {
+        return res.status(400).json({ error: 'One of the products in your cart is no longer available.' });
+      }
+      let price = Number(product.price);
+      const variants = Array.isArray(product.variants) ? product.variants : [];
+      if (item.variant_ml != null && variants.length > 0) {
+        const v = variants.find(v => String(v.ml) === String(item.variant_ml));
+        if (!v) return res.status(400).json({ error: `Selected size for ${product.name} is no longer available.` });
+        price = Number(v.price);
+      }
+      pricedItems.push({ product_id: product.id, name: product.name, quantity, price, variant_ml: item.variant_ml ?? null });
+    }
+
+    const totalAmount = pricedItems.reduce((sum, i) => sum + i.price * i.quantity, 0);
+
+    await client.query('BEGIN');
     const orderResult = await client.query(
       'INSERT INTO orders (customer_name, customer_email, city, state, address, phone_number, total_amount) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *',
       [customer_name, customer_email, city, state, address, phone_number, totalAmount]
     );
-    const order = orderResult.rows[0];
+    order = orderResult.rows[0];
 
-    for (const item of items) {
+    for (const item of pricedItems) {
       await client.query(
         'INSERT INTO order_items (order_id, product_id, quantity, price, variant_ml) VALUES ($1, $2, $3, $4, $5)',
         [order.id, item.product_id, item.quantity, item.price, item.variant_ml]
       );
     }
-
     await client.query('COMMIT');
-
-    // Fetch item names for the email (since the order items table only has IDs)
-    const itemsWithNamesResult = await pool.query(
-      `SELECT oi.*, p.name 
-       FROM order_items oi
-       JOIN products p ON oi.product_id = p.id
-       WHERE oi.order_id = $1`,
-      [order.id]
-    );
-    
-    // Send background notifications (don't block the response)
-    sendOrderEmail(order, itemsWithNamesResult.rows).catch(err => {
-      console.error('Background Email Error:', err);
-    });
-
-    sendAdminWhatsAppAlert(order, itemsWithNamesResult.rows).catch(err => {
-      console.error('Background WhatsApp Error:', err);
-    });
-
-    res.status(201).json({ message: 'Order placed successfully', order });
+    itemsWithNames = pricedItems;
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query('ROLLBACK').catch(() => {});
     console.error(err);
-    res.status(500).json({ error: 'Failed to place order' });
+    return res.status(500).json({ error: 'Failed to place order' });
   } finally {
     client.release();
   }
+
+  // Send email + WhatsApp before replying (on Netlify, work after the reply can be cut off)
+  const results = await Promise.allSettled([
+    withTimeout(sendOrderEmail(order, itemsWithNames), 6000, 'Email'),
+    withTimeout(sendAdminWhatsAppAlert(order, itemsWithNames), 6000, 'WhatsApp'),
+  ]);
+  results.forEach((r, i) => {
+    if (r.status === 'rejected') console.error(i === 0 ? 'Email error:' : 'WhatsApp error:', r.reason?.message || r.reason);
+  });
+
+  res.status(201).json({ message: 'Order placed successfully', order });
 });
 
-router.get('/:email', async (req, res) => {
+// Admin only: orders for one customer email
+router.get('/customer/:email', authMiddleware, async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT o.*, json_agg(json_build_object('product_id', oi.product_id, 'quantity', oi.quantity, 'price', oi.price, 'name', p.name, 'variant_ml', oi.variant_ml)) as items
@@ -77,7 +103,6 @@ router.get('/:email', async (req, res) => {
   }
 });
 
-module.exports = router;
 
 // Admin only: Get all global orders
 router.get('/', authMiddleware, async (req, res) => {
@@ -143,3 +168,5 @@ router.put('/:id/status', authMiddleware, async (req, res) => {
     res.status(500).json({ error: 'Failed to update status' });
   }
 });
+
+module.exports = router;
