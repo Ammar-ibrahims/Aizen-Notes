@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
 import { optimizeImage } from '../utils/cloudinary';
 import { formatPKR, fromPrice, FALLBACK_IMG } from '../utils/format';
+import { productPath } from '../utils/seo';
 
 // Name like "Sage (For Him) Inspired by Tuscan Leather" -> title "Sage (For Him)" + subtitle "Inspired by Tuscan Leather"
 export const splitName = (name = '') => {
@@ -24,15 +25,15 @@ export default function ProductCard({ product, badge }) {
 
   const onAdd = (e) => {
     e.preventDefault();
-    if (variants.length > 1) return navigate(`/product/${product.id}`);
+    if (variants.length > 1) return navigate(productPath(product));
     addToCart(product, variants[0] || null);
   };
 
   return (
     <article className="m-tile">
       {badge && <span className="m-tile-badge">{badge}</span>}
-      <Link to={`/product/${product.id}`} className="m-tile-media" aria-label={product.name}>
-        <img className="main" src={optimizeImage(main, 700)} alt={product.name} loading="lazy" onError={(e) => { e.currentTarget.src = FALLBACK_IMG; }} />
+      <Link to={productPath(product)} className="m-tile-media" aria-label={product.name}>
+        <img className="main" src={optimizeImage(main, 700)} alt={`${product.name} – Aizen Notes perfume`} loading="lazy" onError={(e) => { e.currentTarget.src = FALLBACK_IMG; }} />
         {alt && <img className="alt" src={optimizeImage(alt, 700)} alt="" loading="lazy" />}
         {soldOut ? <span className="m-soldout">SOLD OUT</span> : (
           <span className="m-tile-add">
@@ -40,7 +41,7 @@ export default function ProductCard({ product, badge }) {
           </span>
         )}
       </Link>
-      <Link to={`/product/${product.id}`} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <Link to={productPath(product)} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         <span className="m-tile-name">{title}</span>
         {sub && <span className="m-tile-meta">{sub}</span>}
       </Link>

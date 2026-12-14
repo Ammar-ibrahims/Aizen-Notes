@@ -6,6 +6,7 @@ import { SplitText } from '../components/Reveal';
 import { SearchIcon } from '../components/Icons';
 import { fromPrice } from '../utils/format';
 import { matchesAudience } from '../utils/gender';
+import { setSeo } from '../utils/seo';
 
 const TABS = [{ id: 'all', label: 'All' }, { id: 'men', label: 'Men' }, { id: 'women', label: 'Women' }];
 const SORTS = [
@@ -29,6 +30,15 @@ export default function Shop() {
       .catch(console.error)
       .finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => {
+    const who = tab === 'men' ? "Men's" : tab === 'women' ? "Women's" : '';
+    setSeo({
+      title: `${who ? who + ' ' : ''}Impression Perfumes in Pakistan – Inspired by Designer Scents | Aizen Notes`,
+      description: `Shop ${who ? who.toLowerCase() + ' ' : ''}long-lasting impression perfumes inspired by Tom Ford, Creed and other designer fragrances. 40% oil, free delivery in Lahore and all over Pakistan.`,
+      path: tab === 'all' ? '/shop' : `/shop?for=${tab}`,
+    });
+  }, [tab]);
 
   const setTab = (id) => setParams(id === 'all' ? {} : { for: id }, { replace: true });
 

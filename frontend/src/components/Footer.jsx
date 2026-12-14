@@ -29,7 +29,10 @@ export default function Footer() {
           <Link to="/admin">Admin</Link>
         </div>
       </div>
-      <p style={{ maxWidth: 1376, margin: '64px auto 0', fontSize: 11, color: '#a8a29b', letterSpacing: '0.04em' }}>
+      <p style={{ maxWidth: 1376, margin: '64px auto 0', fontSize: 11, color: '#a8a29b', lineHeight: 1.7 }}>
+        Aizen Notes creates original fragrances inspired by well-known scents. We are not affiliated with or endorsed by the brands mentioned; their names are used only to describe the scent profile.
+      </p>
+      <p style={{ maxWidth: 1376, margin: '16px auto 0', fontSize: 11, color: '#a8a29b', letterSpacing: '0.04em' }}>
         © {new Date().getFullYear()} Aizen Notes. All rights reserved.
       </p>
       <div className="m-footer-mark" aria-hidden="true">AIZÉN NOTES</div>

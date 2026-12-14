@@ -5,6 +5,7 @@ import { useCart } from '../context/CartContext';
 import { optimizeImage } from '../utils/cloudinary';
 import { formatPKR, FALLBACK_IMG } from '../utils/format';
 import { ArrowIcon, CloseIcon } from '../components/Icons';
+import { productPath } from '../utils/seo';
 
 export default function Cart() {
   const { cart, removeFromCart, updateQuantity, totalPrice, totalItems } = useCart();
@@ -33,12 +34,12 @@ export default function Cart() {
             <AnimatePresence initial={false}>
               {cart.map(item => (
                 <motion.div key={item.cartKey} className="cart-row" layout exit={{ opacity: 0, height: 0, paddingTop: 0, paddingBottom: 0 }} transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}>
-                  <Link to={`/product/${item.id}`} className="cart-img">
+                  <Link to={productPath(item)} className="cart-img">
                     <img src={optimizeImage(item.image_url, 300) || FALLBACK_IMG} alt={item.name} onError={(e) => { e.currentTarget.src = FALLBACK_IMG; }} />
                   </Link>
                   <div className="cart-info">
                     <div>
-                      <Link to={`/product/${item.id}`}><h3 className="h3">{item.name}</h3></Link>
+                      <Link to={productPath(item)}><h3 className="h3">{item.name}</h3></Link>
                       <p className="small muted" style={{ marginTop: 4 }}>
                         {[item.category, item.variant_ml ? `${item.variant_ml} ml` : null].filter(Boolean).join(' · ')}
                       </p>

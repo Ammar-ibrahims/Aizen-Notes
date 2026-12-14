@@ -6,6 +6,7 @@ import { useCart } from '../context/CartContext';
 import { optimizeImage } from '../utils/cloudinary';
 import { formatPKR, FALLBACK_IMG } from '../utils/format';
 import ProductCard from '../components/ProductCard';
+import { productPath, productTitle, inspirationOf, setSeo } from '../utils/seo';
 import Reveal from '../components/Reveal';
 import { ArrowIcon, PlusIcon } from '../components/Icons';
 
@@ -31,7 +32,8 @@ function Accordion({ title, children, defaultOpen = false }) {
 }
 
 export default function ProductDetail() {
-  const { id } = useParams();
+  const { id: idParam } = useParams();
+  const id = parseInt(idParam, 10);
   const [product, setProduct] = useState(null);
   const [related, setRelated] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -47,6 +49,12 @@ export default function ProductDetail() {
     api.get(`/api/products/${id}`)
       .then(res => {
         setProduct(res.data);
+        const insp = inspirationOf(res.data.name);
+        setSeo({
+          title: productTitle(res.data),
+          description: `${res.data.name}${insp ? ` — an impression of ${insp}` : ''}. Long-lasting 40% oil perfume by Aizen Notes. Free delivery in Lahore and all over Pakistan.`,
+          path: productPath(res.data),
+        });
         setSelectedImage(res.data.images?.[0] || res.data.image_url);
         setSelectedVariant(res.data.variants?.length > 0 ? res.data.variants[0] : null);
       })

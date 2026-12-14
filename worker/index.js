@@ -5,6 +5,7 @@ import { sign, verify } from 'hono/jwt';
 import { Client } from 'pg';
 import { hashPassword, verifyPassword } from './password.js';
 import { sendOrderEmail, sendAdminWhatsAppAlert } from './notify.js';
+import { DEFAULT_SITE, homeMeta, shopMeta, productMeta, renderPage, sitemapXml, robotsTxt, llmsTxt, productPath } from './seo.js';
 
 const app = new Hono();
 
@@ -45,6 +46,16 @@ const ORDER_SELECT = `SELECT o.*,
   FROM orders o
   LEFT JOIN order_items oi ON o.id = oi.order_id
   LEFT JOIN products p ON oi.product_id = p.id`;
+
+// www.aizennotes.com -> aizennotes.com (one address is better for Google)
+app.use('*', async (c, next) => {
+  const url = new URL(c.req.url);
+  if (url.hostname.startsWith('www.')) {
+    url.hostname = url.hostname.slice(4);
+    return c.redirect(url.toString(), 301);
+  }
+  await next();
+});
 
 app.use('/api/*', async (c, next) => {
   await next();
@@ -213,5 +224,62 @@ app.put('/api/orders/:id/status', requireAdmin, async (c) => {
 });
 
 app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404));
+
+// ---------- SEO pages (first HTML that Google sees) ----------
+const siteUrl = (c) => (c.env.SITE_URL || DEFAULT_SITE).replace(/\/$/, '');
+const allProducts = (c) => withDb(c, async (db) => (await db.query('SELECT * FROM products WHERE is_deleted = false ORDER BY created_at DESC')).rows);
+const indexHtml = (c) => c.env.ASSETS.fetch(new Request(new URL('/', c.req.url)));
+
+async function cachedPage(c, build) {
+  const cache = caches.default;
+  const key = new Request(c.req.url, { method: 'GET' });
+  const hit = await cache.match(key);
+  if (hit) return hit;
+  let res;
+  try {
+    res = await build();
+  } catch (e) {
+    console.error('SEO render failed, serving plain page:', e.message);
+    return indexHtml(c);
+  }
+  if (res.status === 200) {
+    res = new Response(res.body, res);
+    res.headers.set('Cache-Control', 'public, max-age=0, s-maxage=300');
+    c.executionCtx.waitUntil(cache.put(key, res.clone()));
+  }
+  return res;
+}
+
+const htmlResponse = (body, status = 200) => new Response(body, { status, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+
+app.get('/', (c) => cachedPage(c, async () => {
+  const [products, html] = await Promise.all([allProducts(c), indexHtml(c)]);
+  return htmlResponse(renderPage(html, homeMeta(siteUrl(c), products), siteUrl(c)).body);
+}));
+
+app.get('/shop', (c) => cachedPage(c, async () => {
+  const who = ['men', 'women'].includes(c.req.query('for')) ? c.req.query('for') : null;
+  const [products, html] = await Promise.all([allProducts(c), indexHtml(c)]);
+  return htmlResponse(renderPage(html, shopMeta(siteUrl(c), products, who), siteUrl(c)).body);
+}));
+
+app.get('/product/:slug', (c) => cachedPage(c, async () => {
+  const id = parseInt(c.req.param('slug'), 10);
+  const html = await indexHtml(c);
+  if (!id) return htmlResponse(html.body, 404);
+  const rows = await withDb(c, async (db) => (await db.query('SELECT * FROM products WHERE id = $1 AND is_deleted = false', [id])).rows);
+  if (!rows.length) return htmlResponse(html.body, 404);
+  const p = rows[0];
+  const want = productPath(p);
+  if (new URL(c.req.url).pathname !== want) return c.redirect(want, 301); // old /product/17 links -> /product/17-name
+  return htmlResponse(renderPage(html, productMeta(siteUrl(c), p), siteUrl(c)).body);
+}));
+
+app.get('/sitemap.xml', async (c) => new Response(sitemapXml(siteUrl(c), await allProducts(c)), { headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } }));
+app.get('/robots.txt', (c) => new Response(robotsTxt(siteUrl(c)), { headers: { 'Content-Type': 'text/plain; charset=utf-8' } }));
+app.get('/llms.txt', async (c) => new Response(llmsTxt(siteUrl(c), await allProducts(c)), { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } }));
+
+// Anything else the Worker receives: hand it to the static site
+app.all('*', (c) => c.env.ASSETS.fetch(c.req.raw));
 
 export default app;

@@ -8,8 +8,11 @@ import { useCart } from '../context/CartContext';
 import { optimizeImage } from '../utils/cloudinary';
 import { formatPKR, FALLBACK_IMG } from '../utils/format';
 import { matchesAudience } from '../utils/gender';
+import { productPath, setSeo } from '../utils/seo';
 
 const EASE = [0.22, 1, 0.36, 1];
+const HOME_TITLE = 'Aizen Notes | Long-Lasting Impression Perfumes in Lahore & Pakistan';
+const HOME_DESC = 'Luxury impression perfumes inspired by Tom Ford, Creed and more — 40% oil concentration for all-day projection. Based in Lahore, free delivery across Pakistan.';
 const TABS = [{ id: 'all', label: 'All' }, { id: 'men', label: 'Men' }, { id: 'women', label: 'Women' }];
 
 function Hero() {
@@ -59,7 +62,7 @@ function Featured({ product }) {
       <h2 className="h1" style={{ maxWidth: 1100, margin: '0 auto' }}><SplitText text={`${title}${sub ? ' — ' + sub : ''}`} stagger={0.03} /></h2>
       {firstLine && <Reveal delay={0.1}><p className="lead" style={{ margin: '0 auto', textAlign: 'center', maxWidth: 640 }}>{firstLine.length > 160 ? firstLine.slice(0, 157) + '…' : firstLine}</p></Reveal>}
       <Reveal delay={0.15} className="m-featured-media">
-        <Link to={`/product/${product.id}`} aria-label={product.name}>
+        <Link to={productPath(product)} aria-label={product.name}>
           <img src={optimizeImage(img, 1100) || FALLBACK_IMG} alt={product.name} onError={(e) => { e.currentTarget.src = FALLBACK_IMG; }} />
         </Link>
       </Reveal>
@@ -82,7 +85,7 @@ function Featured({ product }) {
         <button className="btn btn-outline" onClick={add} disabled={soldOut || added}>
           {soldOut ? 'Sold out' : added ? 'Added to bag ✓' : 'Add to bag'}
         </button>
-        <Link to={`/product/${product.id}`} className="m-link" style={{ alignSelf: 'center', marginTop: 10 }}>Discover more</Link>
+        <Link to={productPath(product)} className="m-link" style={{ alignSelf: 'center', marginTop: 10 }}>Discover more</Link>
       </div>
     </section>
   );
@@ -140,6 +143,7 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    setSeo({ title: HOME_TITLE, description: HOME_DESC, path: '/' });
     api.get('/api/products')
       .then(res => setProducts(Array.isArray(res.data) ? res.data : []))
       .catch(console.error)
