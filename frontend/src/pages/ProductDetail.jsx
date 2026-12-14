@@ -9,6 +9,7 @@ import ProductCard from '../components/ProductCard';
 import { productPath, productTitle, inspirationOf, setSeo } from '../utils/seo';
 import Reveal from '../components/Reveal';
 import { ArrowIcon, PlusIcon } from '../components/Icons';
+import { scentGuideFor } from '../data/scentGuides';
 
 const EASE = [0.22, 1, 0.36, 1];
 
@@ -84,6 +85,8 @@ export default function ProductDetail() {
   const images = (Array.isArray(product.images) && product.images.length ? product.images : [product.image_url]).filter(Boolean);
   const price = selectedVariant ? parseFloat(selectedVariant.price) : parseFloat(product.price);
   const soldOut = Number(product.stock) <= 0;
+  const basePrice = product.variants?.length ? Math.min(...product.variants.map(v => parseFloat(v.price)).filter(n => !isNaN(n))) : parseFloat(product.price);
+  const guide = scentGuideFor(product, basePrice);
 
   return (
     <div className="page">
@@ -169,6 +172,22 @@ export default function ProductDetail() {
           </motion.div>
         </div>
 
+        {guide && (
+          <section className="pd-guide">
+            <Reveal>
+              <span className="eyebrow">About this impression</span>
+              <h2 className="h2" style={{ margin: '18px 0 28px' }}>{guide.heading}</h2>
+              {guide.intro.map((t, i) => <p key={i} className="pd-guide-p">{t}</p>)}
+            </Reveal>
+            <div className="pd-faq">
+              <h2 className="h2" style={{ marginBottom: 24 }}>Frequently asked <span className="italic">questions</span></h2>
+              {guide.faqs.map((f, i) => (
+                <Accordion key={i} title={f.q}><p>{f.a}</p></Accordion>
+              ))}
+            </div>
+          </section>
+        )}
+
         {related.length > 0 && (
           <section style={{ marginTop: 140 }}>
             <div className="section-head">
@@ -198,11 +217,15 @@ export default function ProductDetail() {
         .pd-buy { display: flex; gap: 12px; margin-top: 36px; }
         .pd-buy .qty { height: 54px; }
         .pd-add { flex: 1 1 auto; min-height: 54px; }
+        .pd-guide { margin-top: 140px; display: grid; grid-template-columns: 1fr 1fr; gap: 80px; align-items: start; }
+        .pd-guide-p { color: var(--text-2); line-height: 1.9; margin-bottom: 18px; max-width: 60ch; }
+        .pd-faq .acc-head { text-transform: none; letter-spacing: 0.02em; font-size: 15px; text-align: left; gap: 16px; }
         .acc { border-top: 1px solid var(--line); }
         .acc:last-child { border-bottom: 1px solid var(--line); }
         .acc-head { width: 100%; display: flex; justify-content: space-between; align-items: center; padding: 20px 0; font-size: 12px; font-weight: 600; letter-spacing: 0.2em; text-transform: uppercase; }
         .acc-body { padding-bottom: 22px; color: var(--text-2); line-height: 1.8; }
         @media (max-width: 900px) {
+          .pd-guide { grid-template-columns: 1fr; gap: 48px; margin-top: 90px; }
           .pd-grid { grid-template-columns: 1fr; gap: 40px; }
           .pd-gallery { position: static; grid-template-columns: 1fr; }
           .pd-main { grid-column: 1; grid-row: 1; }

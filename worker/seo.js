@@ -2,6 +2,8 @@
 // canonical link, social preview tags, structured data (schema.org) and readable text.
 // Also serves /sitemap.xml, /robots.txt and /llms.txt.
 
+import { scentGuideFor } from '../frontend/src/data/scentGuides.js';
+
 export const SITE_NAME = 'Aizen Notes';
 const DEFAULT_SITE = 'https://aizennotes.com';
 const INSTAGRAM = 'https://www.instagram.com/aizennotes.pk/';
@@ -132,6 +134,7 @@ export function productMeta(site, p) {
     : `${p.name} – Long-Lasting Perfume | ${SITE_NAME}`;
   const description = `${p.name}${insp ? ` — an impression of ${insp}` : ''}. Long-lasting 40% oil perfume, ${pkr(priceOf(p))} PKR. Free delivery in Lahore and all over Pakistan.`;
   const sizes = (Array.isArray(p.variants) ? p.variants : []).map(v => `${esc(v.ml)} ml — ${pkr(v.price)} PKR`).join(', ');
+  const guide = scentGuideFor(p, priceOf(p));
   return {
     title, description,
     path: productPath(p),
@@ -147,11 +150,17 @@ export function productMeta(site, p) {
           { '@type': 'ListItem', position: 3, name: p.name, item: site + productPath(p) },
         ],
       },
+      ...(guide ? [{
+        '@context': 'https://schema.org', '@type': 'FAQPage',
+        mainEntity: guide.faqs.map(f => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
+      }] : []),
     ],
     body: `<h1>${esc(p.name)}</h1>
 ${insp ? `<p>An impression of ${esc(insp)} by Aizen Notes.</p>` : ''}
 <p>Price: ${pkr(priceOf(p))} PKR${sizes ? ` (${sizes})` : ''}. ${Number(p.stock) > 0 ? 'In stock' : 'Out of stock'}. Free delivery across Pakistan.</p>
 <p>${esc(plain(p.description, 1200))}</p>
+${guide ? `<h2>${esc(guide.heading)}</h2>${guide.intro.map(t => `<p>${esc(t)}</p>`).join('')}
+<h2>Frequently asked questions</h2>${guide.faqs.map(f => `<h3>${esc(f.q)}</h3><p>${esc(f.a)}</p>`).join('')}` : ''}
 ${imagesOf(p).slice(0, 1).map(u => `<img src="${esc(u)}" alt="${esc(p.name)} – Aizen Notes perfume" width="600" height="750">`).join('')}`,
   };
 }
