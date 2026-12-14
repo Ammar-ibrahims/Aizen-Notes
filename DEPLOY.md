@@ -1,54 +1,68 @@
-# Going live on Netlify (free) — step by step
+# Going live on Cloudflare (free, no badge) — step by step
 
-The new code is on the git branch **netlify-redesign**. Your old Hostinger setup is still on **main**, untouched.
+The whole site (website + API) runs as ONE free Cloudflare Worker.
+Database stays on Neon, product photos stay on Cloudinary.
 
 ## 1. Upload the code to GitHub
-Open a terminal in `D:\Aizen-Notes` and run:
+In `D:\Aizen-Notes` run:
 
-    git push -u origin netlify-redesign
+    git push
 
-## 2. Create the Netlify site
-1. Go to https://app.netlify.com and sign in with GitHub.
-2. **Add new site -> Import an existing project -> GitHub** -> choose **Aizen-Notes**.
-3. Branch to deploy: **netlify-redesign**.
-4. Leave the build settings as they are (they come from `netlify.toml`) and click **Deploy**.
-   The first deploy will show the site, but products won't load until step 3 is done.
+## 2. Create a free Cloudflare account
+Go to https://dash.cloudflare.com/sign-up and sign up (Free plan).
 
-## 3. Add the environment variables (secret settings)
-Netlify -> your site -> **Site configuration -> Environment variables -> Add a variable**.
-Copy the real values from Hostinger's Node.js "Environment Variables" page (or your local `.env`):
+## 3. Connect the GitHub repo
+1. Cloudflare dashboard → **Workers & Pages** → **Create** → **Import a repository**.
+2. Connect GitHub and pick **Aizen-Notes**.
+3. Settings:
+   - Project name: `aizen-notes`
+   - Production branch: `netlify-redesign`
+   - Build command: `npm run build`
+   - Deploy command: `npx wrangler deploy`
+   - Root directory: leave empty (`/`)
+4. Click **Create and deploy**. The first deploy builds the site.
 
-| Key | What it is |
+## 4. Add the secret settings
+Worker → **Settings → Variables and Secrets** → **Add** (type: **Secret**):
+
+| Name | Value |
 |---|---|
-| `DATABASE_URL` | Your Neon database link (same one Hostinger used) |
-| `JWT_SECRET` | Copy it from your local `.env` file (a long random text) |
-| `SMTP_USER` | Gmail address that sends order emails |
-| `SMTP_PASS` | Gmail **app password** |
-| `EMAIL_FROM` | e.g. `Aizen Notes <yourgmail@gmail.com>` |
-| `CALLMEBOT_PHONE` | Owner's WhatsApp number for new-order alerts |
-| `CALLMEBOT_API_KEY` | CallMeBot key |
-| `VITE_WHATSAPP_NUMBER` | Optional — shows a WhatsApp chat button, numbers only e.g. `923001234567` |
+| `DATABASE_URL` | Your Neon link (the line with neon.tech in `.env`) |
+| `JWT_SECRET` | The long random text in `.env` |
+| `SMTP_USER` | `aizennotes.pk@gmail.com` |
+| `SMTP_PASS` | The Gmail app password from `.env` |
+| `CALLMEBOT_PHONE` / `CALLMEBOT_API_KEY` | Optional — only if you use WhatsApp alerts |
 
-Then: **Deploys -> Trigger deploy -> Deploy site**.
+Optional WhatsApp chat button: **Settings → Build → Variables and secrets** → add
+`VITE_WHATSAPP_NUMBER` (digits only, e.g. `923001234567`), then redeploy.
 
-Tip: in Neon, use the **pooled** connection string (the host contains `-pooler`) — it works best with Netlify.
+Then **Deployments → Retry/Redeploy** so the settings take effect.
 
-## 4. Test on the free Netlify link (e.g. aizen-notes.netlify.app)
-- Open `/api/health` -> should say `"database":"connected"`.
-- Browse the shop, open a product, place a small test order -> check the email + WhatsApp alert arrive.
-- Go to `/admin`, log in, edit a product, change the test order's status.
+## 5. Test on the free link
+Open `https://aizen-notes.<your-name>.workers.dev`:
+- `/api/health` → `"database":"connected"`
+- Products show, place a small test order, the email arrives
+- `/admin` login works
 
-## 5. Change the admin password (if it is still admin123)
+## 6. Change the admin password (do this before going live)
 In `D:\Aizen-Notes` run:
 
     node scripts/set-admin-password.js admin "YourNewStrongPassword"
 
-## 6. Connect aizennotes.com
-1. Netlify -> **Domain management -> Add a domain** -> type `aizennotes.com`.
-2. Netlify shows the DNS records to add. Add them where the domain is registered
-   (Hostinger -> Domains -> DNS / Nameservers), or switch the nameservers to Netlify's.
-3. Wait for DNS (minutes to a few hours). Netlify adds free HTTPS automatically.
+## 7. Move aizennotes.com to Cloudflare
+1. Cloudflare dashboard → **Add a domain** → `aizennotes.com` → **Free** plan.
+   Cloudflare copies your existing DNS records.
+2. Cloudflare shows **2 nameservers**. In GoDaddy → your domain → **DNS → Nameservers → Change** →
+   "I'll use my own nameservers" → paste both → Save.
+3. Wait until Cloudflare says the domain is **Active** (minutes to a few hours).
+4. In Cloudflare → `aizennotes.com` → **DNS → Records**: delete the old `A @ 75.2.60.5` and
+   `CNAME www → aizen-notes.netlify.app` records (keep the TXT records).
+5. Worker `aizen-notes` → **Settings → Domains & Routes → Add → Custom domain** → `aizennotes.com`,
+   then again for `www.aizennotes.com`. HTTPS is automatic.
 
-## 7. Stop paying Hostinger
-Once aizennotes.com opens the new site and a test order works, cancel the Hostinger **hosting** plan.
-If the domain itself was bought at Hostinger, keep the **domain** renewal active — only cancel hosting.
+## 8. Clean up
+When aizennotes.com shows the site on Cloudflare and a test order works, delete the Netlify project.
+
+## Free plan limits (plenty for this store)
+- Website pages and images: free and unlimited
+- API (products, orders, admin): 100,000 requests per day

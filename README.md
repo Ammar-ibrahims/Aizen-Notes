@@ -1,8 +1,8 @@
 # Aizen Notes — Perfume Store
 
-Luxury perfume store: React (Vite) frontend + Express API running as a Netlify Function.
+Luxury perfume store: React (Vite) frontend + Cloudflare Worker (API) serving the React site.
 
-- **Hosting:** Netlify (free) — frontend and `/api/*` on the same domain
+- **Hosting:** Cloudflare Workers (free) — website + `/api/*` on one Worker (see DEPLOY.md)
 - **Database:** Neon Postgres (free)
 - **Product photos:** Cloudinary (free)
 
