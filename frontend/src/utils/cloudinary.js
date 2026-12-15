@@ -1,9 +1,8 @@
 // Returns the image URL to show.
-// This Cloudinary account has "Strict transformations" turned on, so resized/auto-format
-// versions (e.g. /upload/w_800/...) are refused with a 401. We therefore use the original
-// uploaded image. If you turn strict transformations OFF in Cloudinary
-// (Settings -> Security), set ENABLE_TRANSFORMS to true for faster-loading, resized photos.
-const ENABLE_TRANSFORMS = false;
+// Cloudinary resizes and compresses photos on the fly (f_auto,q_auto,w_...), so pages load fast.
+// This needs "Strict transformations" to stay DISABLED in Cloudinary (Settings -> Security).
+// If photos ever stop showing, set ENABLE_TRANSFORMS to false to use the original files.
+const ENABLE_TRANSFORMS = true;
 
 export const optimizeImage = (url, width = '') => {
   if (!url || !ENABLE_TRANSFORMS || !url.includes('res.cloudinary.com')) return url;
