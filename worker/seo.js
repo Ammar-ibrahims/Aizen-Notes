@@ -222,6 +222,7 @@ Allow: /
 Disallow: /admin
 Disallow: /cart
 Disallow: /checkout
+Allow: /api/products
 Disallow: /api/
 
 Sitemap: ${site}/sitemap.xml
