@@ -232,7 +232,13 @@ const indexHtml = (c) => c.env.ASSETS.fetch(new Request(new URL('/', c.req.url))
 
 async function cachedPage(c, build) {
   const cache = caches.default;
-  const key = new Request(c.req.url, { method: 'GET' });
+  // The cache key includes the current build's index.html version, so a new deploy never
+  // serves old HTML that points to JavaScript files that no longer exist.
+  const idxText = await (await indexHtml(c)).text();
+  const version = (idxText.match(/assets\/index-([\w-]+)\.js/) || [])[1] || String(idxText.length);
+  const u = new URL(c.req.url);
+  u.searchParams.set('__build', version);
+  const key = new Request(u.toString(), { method: 'GET' });
   const hit = await cache.match(key);
   if (hit) return hit;
   let res;
