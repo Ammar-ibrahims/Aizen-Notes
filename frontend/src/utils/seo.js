@@ -1,4 +1,6 @@
 // SEO helpers shared by pages (the Cloudflare Worker sends the same titles in the first HTML)
+import { originalFor } from '../data/scentGuides';
+
 export const SITE_URL = 'https://aizennotes.com';
 export const SITE_NAME = 'Aizen Notes';
 
@@ -20,6 +22,8 @@ export const inspirationOf = (name = '') => {
   const m = name.match(/inspired by\s+(.+)$/i);
   if (!m) return '';
   const raw = m[1].replace(/\s+/g, ' ').trim();
+  const orig = originalFor(raw);
+  if (orig) return orig;
   for (const [re, full] of HOUSES) if (re.test(raw)) return full || raw;
   return raw;
 };

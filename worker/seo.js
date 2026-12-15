@@ -2,7 +2,7 @@
 // canonical link, social preview tags, structured data (schema.org) and readable text.
 // Also serves /sitemap.xml, /robots.txt and /llms.txt.
 
-import { scentGuideFor } from '../frontend/src/data/scentGuides.js';
+import { scentGuideFor, originalFor } from '../frontend/src/data/scentGuides.js';
 
 export const SITE_NAME = 'Aizen Notes';
 const DEFAULT_SITE = 'https://aizennotes.com';
@@ -25,6 +25,8 @@ export const inspirationOf = (name = '') => {
   const m = name.match(/inspired by\s+(.+)$/i);
   if (!m) return '';
   const raw = m[1].replace(/\s+/g, ' ').trim();
+  const orig = originalFor(raw);
+  if (orig) return orig;
   for (const [re, full] of HOUSES) if (re.test(raw)) return full;
   return raw;
 };
