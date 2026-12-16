@@ -15,6 +15,7 @@ export default function Footer() {
         <div className="m-footer-col">
           <h4>THE HOUSE</h4>
           <Link to="/">About Aizen Notes</Link>
+          <Link to="/journal">The Journal</Link>
           <a href={STORE.instagram} target="_blank" rel="noreferrer">Instagram {STORE.instagramHandle}</a>
         </div>
         <div className="m-footer-col">

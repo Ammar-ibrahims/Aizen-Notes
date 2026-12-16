@@ -3,6 +3,7 @@
 // Also serves /sitemap.xml, /robots.txt and /llms.txt.
 
 import { scentGuideFor, originalFor } from '../frontend/src/data/scentGuides.js';
+import { POSTS, sortedPosts, postPath, postBodyHtml, formatDate } from '../frontend/src/data/journal.js';
 
 export const SITE_NAME = 'Aizen Notes';
 const DEFAULT_SITE = 'https://aizennotes.com';
@@ -167,6 +168,62 @@ ${imagesOf(p).slice(0, 1).map(u => `<img src="${esc(u)}" alt="${esc(p.name)} –
   };
 }
 
+// ---------- Journal (blog) ----------
+export function journalMeta(site) {
+  const posts = sortedPosts();
+  return {
+    title: 'Journal – Perfume Guides & Tips | Aizen Notes',
+    description: 'Perfume guides from Aizen Notes: impression perfumes explained, scent guides for famous fragrances, and tips to make your perfume last longer.',
+    path: '/journal',
+    image: `${site}/hero-bottle.jpg`,
+    schema: [{
+      '@context': 'https://schema.org', '@type': 'Blog', name: 'Aizen Notes Journal', url: `${site}/journal`,
+      publisher: { '@type': 'Organization', name: SITE_NAME, logo: { '@type': 'ImageObject', url: `${site}/logo.png` } },
+      blogPost: posts.map(p => ({ '@type': 'BlogPosting', headline: p.title, url: site + postPath(p), datePublished: p.date })),
+    }],
+    body: `<h1>The Aizen Notes Journal</h1><p>Guides, scent stories and tips about impression perfumes in Pakistan.</p>
+<ul>${posts.map(p => `<li><a href="${site}${postPath(p)}">${esc(p.title)}</a> — ${esc(p.description)}</li>`).join('')}</ul>`,
+  };
+}
+
+export function journalPostMeta(site, post, products = []) {
+  const byId = Object.fromEntries(products.map(p => [Number(p.id), p]));
+  const link = (id) => (byId[id] ? site + productPath(byId[id]) : `${site}/product/${id}`);
+  const url = site + postPath(post);
+  const img = (post.products || []).map(id => byId[id] && imagesOf(byId[id])[0]).find(Boolean) || `${site}/hero-bottle.jpg`;
+  return {
+    title: `${post.title} | ${SITE_NAME}`,
+    description: post.description,
+    path: postPath(post),
+    image: img,
+    type: 'article',
+    schema: [
+      {
+        '@context': 'https://schema.org', '@type': 'BlogPosting',
+        headline: post.title, description: post.description, image: [img], url,
+        mainEntityOfPage: url, datePublished: post.date, dateModified: post.updated || post.date,
+        author: { '@type': 'Organization', name: SITE_NAME, url: site },
+        publisher: { '@type': 'Organization', name: SITE_NAME, logo: { '@type': 'ImageObject', url: `${site}/logo.png` } },
+      },
+      {
+        '@context': 'https://schema.org', '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: site + '/' },
+          { '@type': 'ListItem', position: 2, name: 'Journal', item: `${site}/journal` },
+          { '@type': 'ListItem', position: 3, name: post.title, item: url },
+        ],
+      },
+      ...(post.faqs?.length ? [{
+        '@context': 'https://schema.org', '@type': 'FAQPage',
+        mainEntity: post.faqs.map(f => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
+      }] : []),
+    ],
+    body: `<article><h1>${esc(post.title)}</h1><p>By Aizen Notes · ${esc(formatDate(post.date))}</p>
+${postBodyHtml(post, link)}
+${post.faqs?.length ? `<h2>Frequently asked questions</h2>${post.faqs.map(f => `<h3>${esc(f.q)}</h3><p>${esc(f.a)}</p>`).join('')}` : ''}</article>`,
+  };
+}
+
 const productListHtml = (site, products) => `<ul>${products.map(p => {
   const insp = inspirationOf(p.name);
   return `<li><a href="${site}${productPath(p)}">${esc(p.name)}</a>${insp ? ` — ${esc(insp)} impression` : ''} — ${pkr(priceOf(p))} PKR</li>`;
@@ -205,6 +262,8 @@ export function sitemapXml(site, products) {
     { loc: '/shop', pri: '0.9', freq: 'weekly', mod: today },
     { loc: '/shop?for=men', pri: '0.8', freq: 'weekly', mod: today },
     { loc: '/shop?for=women', pri: '0.8', freq: 'weekly', mod: today },
+    { loc: '/journal', pri: '0.7', freq: 'weekly', mod: (sortedPosts()[0] || {}).date || today },
+    ...POSTS.map(p => ({ loc: postPath(p), pri: '0.7', freq: 'monthly', mod: p.updated || p.date })),
     ...products.map(p => ({ loc: productPath(p), pri: '0.8', freq: 'weekly', mod: (p.created_at ? new Date(p.created_at) : new Date()).toISOString().slice(0, 10), img: imagesOf(p) })),
   ];
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -240,6 +299,9 @@ ${products.map(p => {
   const insp = inspirationOf(p.name);
   return `- [${p.name}](${site}${productPath(p)}): ${insp ? `impression of ${insp}, ` : ''}${pkr(priceOf(p))} PKR${Number(p.stock) > 0 ? '' : ' (out of stock)'}`;
 }).join('\n')}
+
+## Guides
+${sortedPosts().map(p => `- [${p.title}](${site}${postPath(p)}): ${p.description}`).join('\n')}
 
 ## Shop
 - [All perfumes](${site}/shop)

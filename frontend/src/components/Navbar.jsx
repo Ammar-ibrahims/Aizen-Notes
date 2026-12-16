@@ -38,6 +38,7 @@ export default function Navbar() {
           <div className="m-left">
             <a href={contactHref} target="_blank" rel="noreferrer" className="hide-m"><PlusIcon width={12} height={12} /> Contact Us</a>
             <NavLink to="/shop" className={({ isActive }) => `navlink hide-m ${isActive ? 'active' : ''}`}>Shop</NavLink>
+            <NavLink to="/journal" className={({ isActive }) => `navlink hide-m ${isActive ? 'active' : ''}`}>Journal</NavLink>
             <button className="icon-btn m-only-mobile" onClick={() => setOpen(true)} aria-label="Open menu">
               <svg width="18" height="12" viewBox="0 0 18 12" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true"><path d="M0 1h18M0 6h18M0 11h18" /></svg>
             </button>
@@ -73,6 +74,7 @@ export default function Navbar() {
                 { to: '/shop', label: 'All Fragrances' },
                 { to: '/shop?for=men', label: 'For Him' },
                 { to: '/shop?for=women', label: 'For Her' },
+                { to: '/journal', label: 'Journal' },
                 { to: '/cart', label: `Shopping Bag (${totalItems})` },
               ].map((l, i) => (
                 <motion.div key={l.to} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.08 + i * 0.05, duration: 0.5 }}>

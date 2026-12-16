@@ -5,7 +5,8 @@ import { sign, verify } from 'hono/jwt';
 import { Client } from 'pg';
 import { hashPassword, verifyPassword } from './password.js';
 import { sendOrderEmail, sendAdminWhatsAppAlert } from './notify.js';
-import { DEFAULT_SITE, homeMeta, shopMeta, productMeta, renderPage, sitemapXml, robotsTxt, llmsTxt, productPath, slugify } from './seo.js';
+import { DEFAULT_SITE, homeMeta, shopMeta, productMeta, renderPage, sitemapXml, robotsTxt, llmsTxt, productPath, slugify, journalMeta, journalPostMeta } from './seo.js';
+import { findPost } from '../frontend/src/data/journal.js';
 
 const app = new Hono();
 
@@ -279,6 +280,20 @@ app.get('/product/:slug', (c) => cachedPage(c, async () => {
   const want = productPath(p);
   if (new URL(c.req.url).pathname !== want) return c.redirect(want, 301); // old /product/17 links -> /product/17-name
   return htmlResponse(renderPage(html, productMeta(siteUrl(c), p), siteUrl(c)).body);
+}));
+
+app.get('/journal', (c) => cachedPage(c, async () => {
+  const html = await indexHtml(c);
+  return htmlResponse(renderPage(html, journalMeta(siteUrl(c)), siteUrl(c)).body);
+}));
+
+app.get('/journal/:slug', (c) => cachedPage(c, async () => {
+  const html = await indexHtml(c);
+  const post = findPost(c.req.param('slug'));
+  if (!post) return htmlResponse(html.body, 404);
+  let products = [];
+  try { products = await allProducts(c); } catch (e) { console.error('journal products:', e.message); }
+  return htmlResponse(renderPage(html, journalPostMeta(siteUrl(c), post, products), siteUrl(c)).body);
 }));
 
 // Old website links (e.g. /products/pulse-for-him, /collections/all) -> matching new page, so they keep their Google value
