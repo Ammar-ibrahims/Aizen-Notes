@@ -5,7 +5,7 @@ import { sign, verify } from 'hono/jwt';
 import { Client } from 'pg';
 import { hashPassword, verifyPassword } from './password.js';
 import { sendOrderEmail, sendAdminWhatsAppAlert } from './notify.js';
-import { DEFAULT_SITE, homeMeta, shopMeta, productMeta, renderPage, sitemapXml, robotsTxt, llmsTxt, productPath } from './seo.js';
+import { DEFAULT_SITE, homeMeta, shopMeta, productMeta, renderPage, sitemapXml, robotsTxt, llmsTxt, productPath, slugify } from './seo.js';
 
 const app = new Hono();
 
@@ -280,6 +280,22 @@ app.get('/product/:slug', (c) => cachedPage(c, async () => {
   if (new URL(c.req.url).pathname !== want) return c.redirect(want, 301); // old /product/17 links -> /product/17-name
   return htmlResponse(renderPage(html, productMeta(siteUrl(c), p), siteUrl(c)).body);
 }));
+
+// Old website links (e.g. /products/pulse-for-him, /collections/all) -> matching new page, so they keep their Google value
+app.get('/products/:handle', async (c) => {
+  const words = (c.req.param('handle') || '').toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2 && !['for', 'him', 'her', 'the', 'and', 'inspired'].includes(w));
+  let best = null, score = 0;
+  try {
+    for (const p of await allProducts(c)) {
+      const name = slugify(p.name).split('-');
+      const head = slugify(p.name.replace(/\s*[-–—]?\s*inspired by.*$/i, '')).split('-');
+      const sc = words.reduce((n, w) => n + (head.includes(w) ? 3 : name.includes(w) ? 1 : 0), 0);
+      if (sc > score) { score = sc; best = p; }
+    }
+  } catch (e) { console.error('old link lookup failed:', e.message); }
+  return c.redirect(best ? productPath(best) : '/shop', 301);
+});
+app.get('/collections/*', (c) => c.redirect('/shop', 301));
 
 app.get('/sitemap.xml', async (c) => new Response(sitemapXml(siteUrl(c), await allProducts(c)), { headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' } }));
 app.get('/robots.txt', (c) => new Response(robotsTxt(siteUrl(c)), { headers: { 'Content-Type': 'text/plain; charset=utf-8' } }));
